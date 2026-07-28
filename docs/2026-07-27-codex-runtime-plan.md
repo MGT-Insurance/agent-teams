@@ -2,6 +2,8 @@
 
 **Initiative:** `agent-teams-bhe0`
 
+[Open the styled HTML version](./2026-07-27-codex-runtime-plan.html)
+
 ## Objective
 
 Bring a deliberately scoped part of agent-teams to Codex, beginning with a
@@ -385,12 +387,54 @@ Retrying with `fork_turns = "none"` succeeded. The DRI role-spawn contract must
 therefore provide a self-contained prompt and use `none` or a bounded positive
 turn count when selecting a custom role.
 
-`SubagentStart` did **not** run for either successful custom-agent probe, first
-with an exact matcher and then with no matcher. The custom agent itself was
-correctly selected, so this is specifically a hook-delivery gap on the tested
-Codex version. Initial role definitions must explicitly run
-`ateam learnings <role>` rather than rely on SubagentStart injection. Keep a
-focused regression spike for later Codex versions.
+#### What failed in `SubagentStart`
+
+The custom agent and the hook are separate mechanisms. Agent discovery worked:
+Codex selected `agent-teams-spike-scout`, started the child, and the child
+demonstrated its configured instructions, model, reasoning effort, and sandbox.
+The failure was narrower: the temporary `SubagentStart` command hook produced
+no observed invocation when that child started, so it could not inject the
+role's learnings.
+
+The spike tried two hook match configurations:
+
+1. an exact matcher for the custom agent type
+   `agent-teams-spike-scout`; and
+2. an unfiltered `SubagentStart` hook with no matcher.
+
+Neither ran. The second probe rules out a simple regular-expression or
+agent-type spelling error. Other temporary project hooks in the same trusted
+checkout—`SessionStart`, `UserPromptSubmit`, and `Stop`—did run, which makes a
+global hooks-disabled setting, project distrust, or blanket hook-trust failure
+an unlikely explanation. The successful child behavior also rules out failure
+to discover or select the custom agent definition.
+
+The [current Codex hooks
+documentation](https://learn.chatgpt.com/docs/hooks#subagentstart) says
+`SubagentStart` matches on `agent_type`, receives `agent_id` and `agent_type`,
+and can add developer context to the child. The observed result on Codex
+0.145.0 therefore disagrees with the documented contract. The spike did not
+isolate a root cause, so the plan must not claim one. The leading explanations
+are a Codex 0.145.0 event-emission bug or an uncovered difference in the custom
+agent spawn path. A hook-source reload issue is also possible, although less
+consistent with the clean, repeated CLI probes.
+
+This is a **hook-delivery caveat, not a custom-agent no-go**. The initial role
+definitions must explicitly run `ateam learnings <role>` at startup rather
+than rely on `SubagentStart` injection. That is deterministic and reconstructs
+the same context from durable role memory.
+
+Before removing that workaround, complete `agent-teams-bhe0.9`, the focused
+compatibility matrix:
+
+- built-in agent type versus a custom `.codex/agents/*.toml` type;
+- project-level versus user-level hook;
+- exact matcher versus no matcher;
+- `SubagentStart` paired with `SubagentStop` for the same child; and
+- an observable command-hook marker plus captured hook stdin.
+
+Only treat the behavior as fixed when the hook receives the custom
+`agent_type` and its returned `additionalContext` is visible inside the child.
 
 ### Concurrent resume — UNSAFE WITHOUT AN ATEAM LOCK
 
