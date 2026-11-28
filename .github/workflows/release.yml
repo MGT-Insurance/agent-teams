@@ -1,0 +1,78 @@
+name: Release
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Check release version lockstep
+        run: sh scripts/check-release-version.sh
+
+  publish:
+    needs: check
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Resolve version and skip if already released
+        id: version
+        run: |
+          V="$(cat plugins/agent-teams/bin/ateam.version)"
+          echo "v=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" >/dev/null 2>&1; then
+            echo "release v$V already exists; releases are immutable, nothing to do"
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Set up Go
+        if: steps.version.outputs.exists == 'false'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build binaries
+        if: steps.version.outputs.exists == 'false'
+        run: sh scripts/build-binaries.sh
+      - name: Write SHA256SUMS
+        if: steps.version.outputs.exists == 'false'
+        working-directory: plugins/agent-teams/bin
+        run: |
+          sha256sum ateam-darwin-amd64 ateam-darwin-arm64 ateam-linux-amd64 ateam-linux-arm64 > SHA256SUMS
+          cat SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Create release
+        if: steps.version.outputs.exists == 'false'
+        working-directory: plugins/agent-teams/bin
+        env:
+          V: ${{ steps.version.outputs.v }}
+        run: |
+          if ! gh release create "v$V" --target "$GITHUB_SHA" --title "v$V" \
+            ateam-darwin-amd64 ateam-darwin-arm64 ateam-linux-amd64 ateam-linux-arm64 SHA256SUMS; then
+            # A concurrent run may have won the race; an existing release is success.
+            if gh release view "v$V" >/dev/null 2>&1; then
+              echo "release v$V was created concurrently; treating as success"
+            else
+              echo "failed to create release v$V" >&2
+              exit 1
+            fi
+          fi
