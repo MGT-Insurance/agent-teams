@@ -30,15 +30,113 @@ esac
 
 target="$dir/ateam-${OS}-${ARCH}"
 
-if [ -x "$target" ]; then
+unsupported() {
+    printf 'ateam: unsupported platform %s-%s\n' "$OS" "$ARCH" >&2
+    printf 'available binaries:\n' >&2
+    for b in "$dir"/ateam-*; do
+        case "$b" in
+            *ateam-*-*) printf '  %s\n' "$(basename "$b")" >&2 ;;
+        esac
+    done
+    exit 1
+}
+
+# No ateam.version: legacy/test mode (see docs/release-binaries.md, item 8b).
+if [ ! -f "$dir/ateam.version" ]; then
+    if [ -x "$target" ]; then
+        exec "$target" "$@"
+    fi
+    unsupported
+fi
+
+V="$(tr -d '[:space:]' < "$dir/ateam.version")"
+
+# True when $1 is an executable that reports exactly version $V.
+is_current() {
+    [ -x "$1" ] || return 1
+    got="$("$1" --version 2>/dev/null || true)"
+    [ "$got" = "$V" ]
+}
+
+if is_current "$target"; then
     exec "$target" "$@"
 fi
 
-printf 'ateam: unsupported platform %s-%s\n' "$OS" "$ARCH" >&2
-printf 'available binaries:\n' >&2
-for b in "$dir"/ateam-*; do
-    case "$b" in
-        *ateam-*-*) printf '  %s\n' "$(basename "$b")" >&2 ;;
+# Everything below writes to stderr only: hooks parse the exec'd binary's stdout.
+name="ateam-${OS}-${ARCH}"
+base="${ATEAM_RELEASE_URL:-https://github.com/MGT-Insurance/agent-teams/releases/download}/v$V"
+why=""
+tmpd=""
+cleanup() { [ -z "$tmpd" ] || rm -rf "$tmpd"; }
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT TERM
+
+curl_why() {
+    case "$1" in
+        22|37) printf 'not found or HTTP error (curl exit %s; is release v%s published?)' "$1" "$V" ;;
+        6|7|28|35|56) printf 'network error (curl exit %s)' "$1" ;;
+        *) printf 'download failed (curl exit %s)' "$1" ;;
     esac
-done
+}
+
+# Returns 0 on success (target replaced), 1 on failure (reason in $why),
+# 2 when the release has no asset for this platform.
+fetch() {
+    command -v curl >/dev/null 2>&1 || { why="curl is not installed"; return 1; }
+    tmpd="$(mktemp -d "$dir/.ateam-fetch.XXXXXX" 2>/dev/null)" \
+        || { why="write failed: cannot create temp dir in $dir"; return 1; }
+    printf 'ateam: fetching %s v%s from %s\n' "$name" "$V" "$base" >&2
+    rc=0
+    curl -fsSL -o "$tmpd/SHA256SUMS" "$base/SHA256SUMS" 2>/dev/null || rc=$?
+    [ "$rc" -eq 0 ] || { why="$(curl_why "$rc")"; return 1; }
+    want="$(awk -v n="$name" '$2 == n { print $1; exit }' "$tmpd/SHA256SUMS")"
+    [ -n "$want" ] || return 2
+    curl -fsSL -o "$tmpd/$name" "$base/$name" 2>/dev/null || rc=$?
+    [ "$rc" -eq 0 ] || { why="$(curl_why "$rc")"; return 1; }
+    if command -v sha256sum >/dev/null 2>&1; then
+        have="$(sha256sum "$tmpd/$name" | awk '{ print $1 }')"
+    elif command -v shasum >/dev/null 2>&1; then
+        have="$(shasum -a 256 "$tmpd/$name" | awk '{ print $1 }')"
+    else
+        why="no sha256sum or shasum available to verify the download"; return 1
+    fi
+    [ "$have" = "$want" ] \
+        || { why="checksum mismatch for $name (want $want, got $have)"; return 1; }
+    chmod 755 "$tmpd/$name" || { why="write failed: chmod"; return 1; }
+    is_current "$tmpd/$name" \
+        || { why="downloaded $name does not report version $V"; return 1; }
+    mv -f "$tmpd/$name" "$target" 2>/dev/null \
+        || { why="write failed: cannot replace $target (is $dir writable?)"; return 1; }
+    return 0
+}
+
+rc=0
+fetch || rc=$?
+if [ "$rc" -eq 0 ]; then
+    cleanup
+    tmpd=""
+    exec "$target" "$@"
+fi
+if [ "$rc" -eq 2 ]; then
+    cleanup
+    tmpd=""
+    unsupported
+fi
+
+# Fetch failed: build from source when this is a source checkout with go.
+root="$dir/../../.."
+if [ -f "$root/cmd/ateam/main.go" ] && command -v go >/dev/null 2>&1; then
+    printf 'ateam: fetch failed (%s); building from source\n' "$why" >&2
+    if sh "$root/scripts/build-binaries.sh" "$OS/$ARCH" >&2 && is_current "$target"; then
+        cleanup
+        tmpd=""
+        exec "$target" "$@"
+    fi
+    why="$why; source build also failed"
+fi
+
+printf 'ateam: cannot obtain ateam %s for %s-%s\n' "$V" "$OS" "$ARCH" >&2
+printf '  url tried: %s/%s\n' "$base" "$name" >&2
+printf '  reason:    %s\n' "$why" >&2
+printf '  remedy:    check network access to the release, or reinstall/update the plugin; in a source checkout install go and run: sh scripts/build-binaries.sh\n' >&2
 exit 1
