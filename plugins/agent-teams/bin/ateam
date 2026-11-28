@@ -71,12 +71,22 @@ cleanup() { [ -z "$tmpd" ] || rm -rf "$tmpd"; }
 trap cleanup EXIT
 trap 'cleanup; exit 130' INT TERM
 
-curl_why() {
-    case "$1" in
-        22|37) printf 'not found or HTTP error (curl exit %s; is release v%s published?)' "$1" "$V" ;;
-        6|7|28|35|56) printf 'network error (curl exit %s)' "$1" ;;
-        *) printf 'download failed (curl exit %s)' "$1" ;;
+# dl <url> <out>: download; 0 on success, else 1 with the reason in $why.
+# Classified by HTTP status, not curl's exit code (curl 8.7.1 on macOS exits 56,
+# not 22, for -f on an HTTP/2 404). file:// (test seam) may report code 000.
+dl() {
+    crc=0
+    code="$(curl -sSL --connect-timeout 5 --max-time 120 -w '%{http_code}' -o "$2" "$1" 2>/dev/null)" || crc=$?
+    if [ "$crc" -ne 0 ]; then
+        why="network error (curl exit $crc)"; return 1
+    fi
+    case "$1" in file://*) return 0 ;; esac
+    [ "$code" = 200 ] && return 0
+    case "$code" in
+        404) why="HTTP 404 (is release v$V published?)" ;;
+        *)   why="HTTP $code" ;;
     esac
+    return 1
 }
 
 # Returns 0 on success (target replaced), 1 on failure (reason in $why),
@@ -86,13 +96,12 @@ fetch() {
     tmpd="$(mktemp -d "$dir/.ateam-fetch.XXXXXX" 2>/dev/null)" \
         || { why="write failed: cannot create temp dir in $dir"; return 1; }
     printf 'ateam: fetching %s v%s from %s\n' "$name" "$V" "$base" >&2
-    rc=0
-    curl -fsSL --connect-timeout 10 --max-time 120 -o "$tmpd/SHA256SUMS" "$base/SHA256SUMS" 2>/dev/null || rc=$?
-    [ "$rc" -eq 0 ] || { why="$(curl_why "$rc")"; return 1; }
+    dl "$base/SHA256SUMS" "$tmpd/SHA256SUMS" || return 1
+    valid="$(awk 'NF == 2 && length($1) == 64 && $1 ~ /^[0-9a-fA-F]+$/ { n++ } END { print n + 0 }' "$tmpd/SHA256SUMS")"
+    [ "$valid" -gt 0 ] || { why="SHA256SUMS malformed"; return 1; }
     want="$(awk -v n="$name" '$2 == n { print $1; exit }' "$tmpd/SHA256SUMS")"
     [ -n "$want" ] || return 2
-    curl -fsSL --connect-timeout 10 --max-time 120 -o "$tmpd/$name" "$base/$name" 2>/dev/null || rc=$?
-    [ "$rc" -eq 0 ] || { why="$(curl_why "$rc")"; return 1; }
+    dl "$base/$name" "$tmpd/$name" || return 1
     if command -v sha256sum >/dev/null 2>&1; then
         have="$(sha256sum "$tmpd/$name" | awk '{ print $1 }')"
     elif command -v shasum >/dev/null 2>&1; then

@@ -33,8 +33,13 @@ committed linux-amd64 file.
    Build flags are unchanged: `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false`,
    `-ldflags "-buildid= -X main.version=$V"`.
 3. **Release tag.** `v<V>` (e.g. `v0.143.0`), created at the main commit that
-   first carried that `ateam.version`. Releases are immutable: never re-upload
-   or overwrite. If one exists, skip.
+   first carried that `ateam.version`. Published releases are immutable: never
+   re-upload or overwrite. The workflow creates the release as a DRAFT with all
+   5 assets, verifies all 5 asset names, and only then publishes it, so a
+   partial release is never visible. It skips only when a published release
+   with all 5 assets exists; a leftover draft is deleted and recreated; a
+   published release missing assets fails the job for a human. Manual
+   dispatch publishes only from `main`.
 4. **Assets (exact names).** `ateam-darwin-arm64`, `ateam-darwin-amd64`,
    `ateam-linux-amd64`, `ateam-linux-arm64`, `SHA256SUMS`. Raw executables, not
    archives.
@@ -64,18 +69,24 @@ committed linux-amd64 file.
    - c. `V` := `ateam.version`. If target is `-x` AND `"$target" --version`
      prints exactly `V`, exec it. Measured cost is about 6 ms per call.
    - d. Otherwise fetch into a `mktemp` file INSIDE `$dir` (same filesystem, so
-     `mv` is atomic). Get `SHA256SUMS` and the asset with `curl -fsSL`. Check
+     `mv` is atomic). Get `SHA256SUMS` and the asset with `curl` (connect
+     timeout 5s, max 120s); failures are classified by HTTP status, not curl's
+     exit code. Check
      the asset's line in `SHA256SUMS` against `sha256sum` (fallback
      `shasum -a 256`), then `chmod 755`. Re-check that `--version == V`,
      `mv -f` onto target, then exec. Concurrent fetchers are safe: each uses its
-     own tmp, and last-rename-wins with identical bytes. If `SHA256SUMS` has no
-     line for `ateam-$OS-$ARCH`, give the unsupported-platform message.
+     own tmp, and last-rename-wins with identical bytes. If `SHA256SUMS` parses
+     but has no line for `ateam-$OS-$ARCH`, give the unsupported-platform
+     message. If it has no valid `<64 hex>  <name>` line, that is a fetch
+     failure (reason "SHA256SUMS malformed"), eligible for the (e) fallback.
    - e. If the fetch fails for ANY reason and this is a source checkout
      (`$dir/../../../cmd/ateam/main.go` exists) AND `go` is on PATH, run
      `sh <repo>/scripts/build-binaries.sh $OS/$ARCH`, re-check (c), and exec.
      Otherwise exit non-zero. The stderr message names `V`, the URL tried, the
-     reason (404, network, checksum, or write), and the remedy. NEVER exec a
-     binary whose `--version != V`.
+     reason (HTTP status, network, malformed SHA256SUMS, checksum, or write),
+     and the remedy. NEVER exec a binary whose `--version != V`. Until
+     binaries stop being committed (PR-C), this source-build fallback rewrites
+     the tracked `bin/ateam-<os>-<arch>` files in a developer checkout.
    - f. STDOUT discipline: the wrapper writes NOTHING to stdout except what the
      exec'd binary writes. Hooks parse ateam stdout (e.g. hook-scan). All fetch
      and build progress goes to stderr.

@@ -104,6 +104,36 @@ run_all() { # <shell>
   [ "$(cat "$T/o1")" = "$NEW" ] && [ "$(cat "$T/o2")" = "$NEW" ] || fail "case7: wrong output"
   echo "ok 7 concurrent"
 
+  # 9. malformed SHA256SUMS -> fetch failure (fallback eligible), not "unsupported"
+  mal="$T/c/relmal"; mkrel "$mal"; echo "<html>not a checksum file</html>" > "$mal/v$NEW/SHA256SUMS"
+  d=$(mkplug c9)
+  rc=0; ATEAM_RELEASE_URL="file://$mal" "$SH" "$d/ateam" --version >"$T/o" 2>"$T/err" || rc=$?
+  [ "$rc" -ne 0 ] || fail "case9: exit 0"
+  grep -q "SHA256SUMS malformed" "$T/err" || fail "case9: reason missing: $(cat "$T/err")"
+  grep -q "unsupported platform" "$T/err" && fail "case9: reported unsupported platform"
+  # valid file lacking this platform -> unsupported
+  printf '%064d  %s\n' 1 ateam-plan9-mips > "$mal/v$NEW/SHA256SUMS"
+  rc=0; ATEAM_RELEASE_URL="file://$mal" "$SH" "$d/ateam" --version >"$T/o" 2>"$T/err" || rc=$?
+  grep -q "unsupported platform" "$T/err" || fail "case9b: expected unsupported: $(cat "$T/err")"
+  echo "ok 9 malformed SHA256SUMS"
+
+  # 10. real HTTP 404 and 500 reasons via a local server
+  if command -v python3 >/dev/null; then
+    mkdir -p "$T/c/www"; port=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
+    python3 -m http.server "$port" --bind 127.0.0.1 --directory "$T/c/www" >/dev/null 2>&1 & srv=$!
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+      curl -s -o /dev/null "http://127.0.0.1:$port/" && break; sleep 0.25
+    done
+    d=$(mkplug c10)
+    rc=0; ATEAM_RELEASE_URL="http://127.0.0.1:$port" "$SH" "$d/ateam" --version >"$T/o" 2>"$T/err" || rc=$?
+    kill "$srv" 2>/dev/null || true; wait "$srv" 2>/dev/null || true
+    [ "$rc" -ne 0 ] || fail "case10: exit 0"
+    grep -q "HTTP 404" "$T/err" || fail "case10: reason lacks HTTP 404: $(cat "$T/err")"
+    echo "ok 10 HTTP 404 reason"
+  else
+    echo "skip 10 (no python3)"
+  fi
+
   # 8. source-checkout layout, go on PATH, release missing -> builds, prints V,
   #    stdout is only the binary's (build-binaries.sh chatter must not leak).
   command -v go >/dev/null || { echo "skip 8 (no go)"; return; }

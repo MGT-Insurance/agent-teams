@@ -21,7 +21,7 @@ jobs:
 
   publish:
     needs: check
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -35,15 +35,28 @@ jobs:
         uses: actions/checkout@v4
       - name: Resolve version and skip if already released
         id: version
+        env:
+          WANT: ateam-darwin-amd64 ateam-darwin-arm64 ateam-linux-amd64 ateam-linux-arm64 SHA256SUMS
         run: |
           V="$(cat plugins/agent-teams/bin/ateam.version)"
           echo "v=$V" >> "$GITHUB_OUTPUT"
-          if gh release view "v$V" >/dev/null 2>&1; then
-            echo "release v$V already exists; releases are immutable, nothing to do"
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
+          exists=false
+          if info="$(gh release view "v$V" --json isDraft,assets 2>/dev/null)"; then
+            draft="$(echo "$info" | jq -r .isDraft)"
+            have="$(echo "$info" | jq -r '.assets[].name' | sort | tr '\n' ' ')"
+            want="$(echo "$WANT" | tr ' ' '\n' | sort | tr '\n' ' ')"
+            if [ "$draft" = "true" ]; then
+              echo "leftover draft release v$V; deleting it to recreate"
+              gh release delete "v$V" --yes --cleanup-tag
+            elif [ "$have" = "$want" ]; then
+              echo "release v$V already published with all assets; nothing to do"
+              exists=true
+            else
+              echo "published release v$V is missing assets (have: $have); releases are immutable, needs a human" >&2
+              exit 1
+            fi
           fi
+          echo "exists=$exists" >> "$GITHUB_OUTPUT"
       - name: Set up Go
         if: steps.version.outputs.exists == 'false'
         uses: actions/setup-go@v5
@@ -65,14 +78,22 @@ jobs:
         working-directory: plugins/agent-teams/bin
         env:
           V: ${{ steps.version.outputs.v }}
+          WANT: ateam-darwin-amd64 ateam-darwin-arm64 ateam-linux-amd64 ateam-linux-arm64 SHA256SUMS
         run: |
-          if ! gh release create "v$V" --target "$GITHUB_SHA" --title "v$V" \
-            ateam-darwin-amd64 ateam-darwin-arm64 ateam-linux-amd64 ateam-linux-arm64 SHA256SUMS; then
-            # A concurrent run may have won the race; an existing release is success.
-            if gh release view "v$V" >/dev/null 2>&1; then
-              echo "release v$V was created concurrently; treating as success"
-            else
-              echo "failed to create release v$V" >&2
-              exit 1
+          verify() {
+            info="$(gh release view "v$V" --json isDraft,assets)" || return 1
+            have="$(echo "$info" | jq -r '.assets[].name' | sort | tr '\n' ' ')"
+            want="$(echo "$WANT" | tr ' ' '\n' | sort | tr '\n' ' ')"
+            [ "$have" = "$want" ]
+          }
+          if ! gh release create "v$V" --draft --target "$GITHUB_SHA" --title "v$V" $WANT; then
+            # A concurrent run may have won the race; accept only a complete published release.
+            if verify && [ "$(gh release view "v$V" --json isDraft --jq .isDraft)" = "false" ]; then
+              echo "release v$V was created concurrently and is complete; treating as success"
+              exit 0
             fi
+            echo "failed to create release v$V" >&2
+            exit 1
           fi
+          verify || { echo "draft v$V is missing assets; not publishing" >&2; exit 1; }
+          gh release edit "v$V" --draft=false
