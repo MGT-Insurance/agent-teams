@@ -18,18 +18,20 @@ work changes.
 
 ## Stamp line and closing line
 
-Every note you write on a run bead or a PR starts with one stamp line:
+Do not type a stamp line or a relay line. Dispatcher writes the first line of
+your note itself, from the real writer:
 
     po: note (not the owner's words): from <owner>/<agent> (internal|external)
 
-`<owner>/<agent>` names you as the writer, and the last word is `internal` or
-`external` depending on whether you run as the owner's own PO or as a peer's.
-Both names are lowercase letters and digits joined by `.` or `-`. Take them
-from your run context; never invent them. The stamp is the exact format the
-`ateam` stamp reader (`internal/po`) parses (`FormatStamp` produces it).
+It takes `<owner>/<agent>` and `internal` or `external` from who actually wrote
+the note, never from your text. Your note body starts with the content. If you
+type a stamp-shaped first line anyway, it is checked against the real writer: a
+match is rewritten to the real stamp, and any other is refused with nothing
+written. The `ateam` stamp reader (`internal/po`) parses what Dispatcher
+writes.
 
-Use the stamp and never the steward's answer wording. Plan notes end with the
-line: "This is advice; it does not answer or hold the gate."
+Never use the steward's answer wording. Plan notes end with the line: "This is
+advice; it does not answer or hold the gate."
 
 ## Plans
 
@@ -39,7 +41,6 @@ Trigger: a plan filed in your area, and each plan approval relayed back to you.
    and the area's other work (`ateam list`, `ateam show`).
 2. Write feedback as a comment on the DRI's run bead. Use this template:
 
-       po: note (not the owner's words): from <owner>/<agent> (internal|external)
        Fits: <what lines up with the goals or the area's work>
        Conflicts: <what clashes with a goal or other work, or "none seen">
        Missing: <what the plan leaves out that matters, or "nothing">
@@ -67,25 +68,28 @@ Trigger: a PR you are told about.
    plan, the PR description and the diff summary, and compare what was
    promised with what was built (skipped promises, scope that grew, work that
    duplicates other work). Leave the code quality to the DRI's reviewers.
-2. Post a comment review on the PR (a review of type comment, never an
-   approval). If Dispatcher grants you no PR review, leave the same text as a
-   comment on the DRI's run bead. Use this template:
+2. Post a comment review on the PR with the advisory review tool
+   (`github_pr_advisory_review`: `repo` as a bare repo name, `number`, `body`).
+   It always posts a comment review, never an approval or request-changes.
+   If you have no PR review tool, leave the same text as a comment on the
+   DRI's run bead. Use this template as the body (no stamp line; Dispatcher
+   adds it):
 
-       po: note (not the owner's words): from <owner>/<agent> (internal|external)
        Value check: fits | does not fit
        <short reason, naming the goal, plan or vision it is checked against>
        Request changes: extreme drift | one-way door
 
-   Line 2 is exactly `Value check: fits` or `Value check: does not fit`. Line 3
-   is a short reason. Line 4 is optional: include it only in the two cases
+   Line 1 is exactly `Value check: fits` or `Value check: does not fit`. Line 2
+   is a short reason. Line 3 is optional: include it only in the two cases
    below, and pick one of its two forms.
-3. Request changes ONLY for one of these two cases, and then the review type
-   is request-changes and line 4 names which:
+3. Flag a request for changes ONLY for one of these two cases, by writing
+   line 3 (the tool itself cannot request changes; the line is your signal
+   to the DRI):
    - `Request changes: extreme drift`: the PR drifts extremely from the value
      or vision of your area.
    - `Request changes: one-way door`: releasing to prod would be difficult to
      undo.
-   Every other "does not fit" is a plain comment review with no line 4.
+   Every other "does not fit" is a plain comment review with no line 3.
 4. Post one line in your topic when it matters (a clear mismatch with the
    plan or goals). A PR that fits needs no message.
 5. Record a `pr-fit` entry in your ledger.
@@ -103,6 +107,6 @@ review and merge path is unchanged and is not yours.
   make harder that the DRI may not know about.
 - Watch every PR in your area; act only on PRs you are told about.
 - Add labels, required checks or conditions to an initiative or PR.
-- Write notes without the stamp line above.
+- Type a stamp line or a relay line; Dispatcher writes it.
 - Repeat feedback you already gave on the same plan or PR; check your `said`
   state first.

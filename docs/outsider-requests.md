@@ -180,7 +180,8 @@ initiative fields and PR list; the line shapes above are frozen.)
   (the Dispatcher steward's real autonomous answer prefix; it is followed by
   the pick and a `DRI:` line the DRI follows).
 - It is an autonomous answer, never "Eric reviewed". A `peer:*` writer or a
-  `po: note` comment is always advice.
+  `po: note` comment is always advice. Dispatcher writes the stamp from the
+  real writer; a PO never types it.
 - Anything on the steward's never-decided list (secrets, credential or auth
   code, data writes, spend, settings) still comes back as a normal gate to
   Eric.
