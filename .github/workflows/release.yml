@@ -16,8 +16,13 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Check release version lockstep
         run: sh scripts/check-release-version.sh
+      - name: Check CLI changes bump the version
+        if: github.event_name == 'pull_request'
+        run: sh scripts/check-cli-bump.sh "origin/${{ github.base_ref }}"
 
   publish:
     needs: check
