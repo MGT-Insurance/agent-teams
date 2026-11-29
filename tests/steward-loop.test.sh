@@ -59,7 +59,7 @@ export AGENT_TEAMS_TRANSPORT=stub
 
 # Initiative worktree: a REAL git checkout. agent-teams-5y8a.5's relay-
 # gating requires case5's tied reply to pass claimsInitiativeLocally
-# (routing_ownership.go), which needs a live worktree/branch/repo triple —
+# (routing_ownership.go), which needs a live worktree/repo pair —
 # a plain mkdir is no longer enough. STEWARD_LOOP_REPO stands in for the
 # shared clone dispatch.go would normally point repo: at; INITIATIVE_WT is
 # a linked worktree off it on the branch the initiative body below

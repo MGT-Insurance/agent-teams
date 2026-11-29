@@ -17,7 +17,7 @@ for v in $(compgen -e | grep '^DSP_'); do unset "$v"; done
 # relay-gating makes in internal/verbs/relay.go's handleReply:
 #
 #   1. TIED reply (thread resolves to exactly one open initiative): only the
-#      machine whose disk holds that initiative's registered worktree/branch/
+#      machine whose disk holds that initiative's registered worktree/
 #      repo checkout (claimsInitiativeLocally, routing_ownership.go) routes
 #      it; the other machine sees the identical reply and suppresses it.
 #   2. UNTIED reply (thread resolves to no open initiative, and no closed

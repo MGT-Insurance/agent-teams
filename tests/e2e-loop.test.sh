@@ -40,9 +40,9 @@ export AGENT_TEAMS_STUB_DIR="$T/stub"
 mkdir -p "$AGENT_TEAMS_STUB_DIR"
 
 # Initiative worktree (a directory that must exist so ateam inbox can find
-# it). It must also be a real git checkout on the branch: field below —
+# it). It must also be a real git checkout —
 # claimsInitiativeLocally (routing_ownership.go) requires gitIsWorkTree(wt)
-# and gitCurrentBranch(wt) == branch:, and a tied reply (case6) only routes
+# and a matching repo, and a tied reply (case6) only routes
 # when the caller claims the initiative locally.
 export INITIATIVE_WT="$T/wt-test"
 mkdir -p "$INITIATIVE_WT"
@@ -115,7 +115,7 @@ export AGENT_TEAMS_STUB_DIR="$T/stub"
 mkdir -p "$AGENT_TEAMS_STUB_DIR"
 
 # ── Case 3: register the test initiative ─────────────────────────────────────
-# The initiative body must have worktree:/branch:/repo: lines so
+# The initiative body must have worktree:/repo: lines so
 # claimsInitiativeLocally (routing_ownership.go) resolves true for this
 # machine — required for case6's tied reply to route. repo: must match
 # INITIATIVE_WT's canonical repo root: gitRepoMatches resolves that via
