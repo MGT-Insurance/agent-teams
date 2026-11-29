@@ -73,11 +73,11 @@ func TestClaimsInitiativeLocally_NotGitCheckout(t *testing.T) {
 	}
 }
 
-func TestClaimsInitiativeLocally_WrongBranch(t *testing.T) {
+func TestClaimsInitiativeLocally_OtherBranchCheckedOut(t *testing.T) {
 	repoRoot, wtPath := initRepoWithWorktree(t, "feat-x")
 	iss := bd.Issue{ID: "at-1", Description: descBody(repoRoot, wtPath, "some-other-branch")}
-	if claimsInitiativeLocally(iss) {
-		t.Error("expected false when branch: doesn't match the checked-out branch")
+	if !claimsInitiativeLocally(iss) {
+		t.Error("expected true when a branch other than branch: is checked out")
 	}
 }
 
@@ -93,7 +93,7 @@ func TestClaimsInitiativeLocally_WrongRepo(t *testing.T) {
 func TestClaimsInitiativeLocally_MissingFields(t *testing.T) {
 	iss := bd.Issue{ID: "at-1", Description: "problem: test\n"}
 	if claimsInitiativeLocally(iss) {
-		t.Error("expected false when worktree/branch/repo fields are all missing")
+		t.Error("expected false when worktree/repo fields are missing")
 	}
 }
 
