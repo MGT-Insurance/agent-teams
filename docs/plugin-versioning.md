@@ -48,5 +48,6 @@ plugins changed, so treat it as a shared release and advance the minor.
 The two Claude values must match exactly. Both `ateam.version` files must be
 identical and always equal the Claude plugin version (the Codex plugin version
 is not the key, so a Codex-only patch bump leaves `ateam.version` unchanged).
-`scripts/check-release-version.sh` enforces this in CI. All version values must
+`scripts/check-release-version.sh` enforces this in CI, and CI publishes the
+release `v<ateam.version>` on merge. Binaries are not committed. All version values must
 obey the coordination rules above.

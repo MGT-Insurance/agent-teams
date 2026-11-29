@@ -3,7 +3,7 @@
 # `sb.mjs exec 'bash ~/install.sh <sandbox-name>'`). Idempotent.
 #
 # Expects, already put into $HOME:
-#   plugin.tgz          the plugin tarball from pack-plugin.sh (bin/ateam-linux-amd64 rebuilt)
+#   plugin.tgz          the plugin tarball from pack-plugin.sh (built bin/ateam-linux-amd64 included)
 #   ring1.credentials   the eric_lloyd_ext credentials text (mode 600), piped in by
 #                       put-credentials.sh from ring1-ext.json; moved, never printed
 #   ring1.user          the login name from ring1-ext.json (`.user`); DB_USER defaults to it

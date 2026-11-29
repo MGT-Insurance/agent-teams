@@ -3,8 +3,8 @@
 # stall-detection config from a real workspace on disk (agent-teams-rhnc.3).
 #
 # Why a shell test on top of the Go tests: `go test` exercises an in-process
-# build. What actually runs on Eric's machine is the committed platform binary
-# (plugins/agent-teams/bin/ateam-darwin-arm64), hand-started from a terminal
+# build. What actually runs on Eric's machine is the shipped platform binary
+# (the released ateam-darwin-arm64), hand-started from a terminal
 # with NO Claude Code environment at all. This is the only layer that does
 # what an operator does — a real OS process, a real AGENT_TEAMS_HOME, a real
 # config file on disk. Note there is deliberately no Claude Code environment

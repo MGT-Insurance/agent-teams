@@ -1,7 +1,7 @@
 #!/bin/sh
 # Laptop: pack the plugin directory of a worktree into a tarball for install.sh.
 #   sh pack-plugin.sh <worktree> <out.tgz>
-# Run it AFTER `sh scripts/build-binaries.sh`, so bin/ateam-linux-amd64 carries the ring-1 changes.
+# Run it AFTER `sh scripts/build-binaries.sh`, so the built (gitignored) bin/ateam-linux-amd64 carries the ring-1 changes.
 # The archive root is `agent-teams/`. Reads only; writes only <out.tgz>.
 set -eu
 WT=${1:?usage: pack-plugin.sh <worktree> <out.tgz>}

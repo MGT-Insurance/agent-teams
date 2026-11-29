@@ -3,7 +3,7 @@
 //
 // The seven tunables in hung_scan.go / hung_tick.go / hung_workproduct.go
 // were compiled-in constants, so retuning them meant a source edit, a
-// rebuild of the four committed platform binaries, and a plugin version
+// rebuild of the four platform binaries, and a plugin version
 // bump. This file makes them settable at process start.
 //
 // Deliberately not driven by a Claude Code plugin userConfig chain. Such a

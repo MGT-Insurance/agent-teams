@@ -330,7 +330,7 @@ and never echo them. `scripts/sandbox/.gitignore` covers `.env*`,
    `[mgt-spike.dbs.hosted.doltdb.com:3306]` section. `put-credentials.sh`
    checks both and stops with a message if either is wrong.
 2. Confirm the join bead is done: `sh scripts/build-binaries.sh` ran after the
-   T1-T3 changes and the rebuilt `plugins/agent-teams/bin/` is committed.
+   T1-T3 changes, so the locally built (uncommitted) `plugins/agent-teams/bin/` carries them.
 3. The laptop half uses the same `eric_lloyd_ext` login as the sandbox.
    `laptop-ring1.sh prepare` reads `ring1-ext.json` (the same validation as
    `put-credentials.sh`), writes a mode-600 `~/.agent-teams-ring1/ext.credentials`,
