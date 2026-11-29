@@ -18,20 +18,26 @@ work changes.
 
 ## Stamp line and closing line
 
-Do not type a stamp line or a relay line. Dispatcher writes the first line of
-your note itself, from the real writer:
+Two cases, because Dispatcher stamps only the PR tools so far.
 
-    po: note (not the owner's words): from <owner>/<agent> (internal|external)
+- A note on a run bead, and a `peer_note` body: you type the stamp as the first
+  line yourself (Dispatcher does not stamp these yet; a `peer_note` without it
+  is refused):
 
-It takes `<owner>/<agent>` and `internal` or `external` from who actually wrote
-the note, never from your text. Your note body starts with the content. If you
-type a stamp-shaped first line anyway, it is checked against the real writer: a
-match is rewritten to the real stamp, and any other is refused with nothing
-written. The `ateam` stamp reader (`internal/po`) parses what Dispatcher
-writes.
+      po: note (not the owner's words): from <owner>/<agent> (internal|external)
 
-Never use the steward's answer wording. Plan notes end with the line: "This is
-advice; it does not answer or hold the gate."
+  `<owner>/<agent>` names you as the writer, and the last word is `internal` or
+  `external` depending on whether you run as the owner's own PO or as a
+  peer's. Both names are lowercase letters and digits joined by `.` or `-`.
+  Take them from your run context; never invent them. The stamp is the exact
+  format the `ateam` stamp reader (`internal/po`) parses (`FormatStamp`
+  produces it).
+- A PR comment or review (the advisory tools): write the body only. Dispatcher
+  writes the stamp as line 1 from the real writer. A stamp you type there is
+  checked: a match is dropped, and any other is refused with nothing posted.
+
+Never type a relay line, and never use the steward's answer wording. Plan notes
+end with the line: "This is advice; it does not answer or hold the gate."
 
 ## Plans
 
@@ -41,6 +47,7 @@ Trigger: a plan filed in your area, and each plan approval relayed back to you.
    and the area's other work (`ateam list`, `ateam show`).
 2. Write feedback as a comment on the DRI's run bead. Use this template:
 
+       po: note (not the owner's words): from <owner>/<agent> (internal|external)
        Fits: <what lines up with the goals or the area's work>
        Conflicts: <what clashes with a goal or other work, or "none seen">
        Missing: <what the plan leaves out that matters, or "nothing">
@@ -72,8 +79,8 @@ Trigger: a PR you are told about.
    (`github_pr_advisory_review`: `repo` as a bare repo name, `number`, `body`).
    It always posts a comment review, never an approval or request-changes.
    If you have no PR review tool, leave the same text as a comment on the
-   DRI's run bead. Use this template as the body (no stamp line; Dispatcher
-   adds it):
+   DRI's run bead, where you do type the stamp line first. Use this template
+   as the body (on the PR, no stamp line; Dispatcher adds it):
 
        Value check: fits | does not fit
        <short reason, naming the goal, plan or vision it is checked against>
@@ -107,6 +114,7 @@ review and merge path is unchanged and is not yours.
   make harder that the DRI may not know about.
 - Watch every PR in your area; act only on PRs you are told about.
 - Add labels, required checks or conditions to an initiative or PR.
-- Type a stamp line or a relay line; Dispatcher writes it.
+- Write a run-bead note or `peer_note` without the stamp line, type a stamp
+  line on a PR comment or review, or type a relay line.
 - Repeat feedback you already gave on the same plan or PR; check your `said`
   state first.
