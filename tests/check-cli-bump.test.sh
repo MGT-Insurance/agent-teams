@@ -4,9 +4,9 @@ set -u
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/scripts/check-cli-bump.sh"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 cd "$T" && git init -q -b main . && git config user.email t@t && git config user.name t
-mkdir -p internal plugins/agent-teams/bin docs
+mkdir -p internal plugins/agent-teams/templates plugins/agent-teams/bin docs
 echo 1.0.0 > plugins/agent-teams/bin/ateam.version
-echo a > internal/a.go; echo a > docs/a.md
+echo a > internal/a.go; echo a > plugins/agent-teams/templates/global-prime.md; echo a > internal/a_test.go; echo a > docs/a.md
 git add -A && git commit -qm base
 
 pass=0; failn=0
@@ -28,5 +28,14 @@ expect cli-with-bump-passes 0
 
 git checkout -qb gomod main; echo "module x" > go.mod; git add go.mod; git commit -qm gomod
 expect gomod-without-bump-fails 1
+
+git checkout -qb tmpl main; echo b > plugins/agent-teams/templates/global-prime.md; git commit -qam tmpl
+expect template-without-bump-fails 1
+
+git checkout -qb testonly main; echo b > internal/a_test.go; git commit -qam testonly
+expect test-only-passes 0
+
+git checkout -qb down main; echo b > internal/a.go; echo 0.9.0 > plugins/agent-teams/bin/ateam.version; git commit -qam down
+expect downgrade-fails 1
 
 echo "$pass passed, $failn failed"; [ $failn = 0 ]

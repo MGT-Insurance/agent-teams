@@ -285,4 +285,13 @@ run_relink_hook "non-cache root"
 [ "$(readlink "$CASE_LINK")" = "$OLD/bin/ateam" ] || fail "non-cache root: checkout hijacked the link"
 printf 'PASS non-installed (checkout) root does not repoint the link\n'
 
+relink_case "dev-checkout-link-kept"
+mk_install "$CASE_PLUGIN" NEW 0.2.0
+DEV="$CASE_ROOT/dev/plugins/agent-teams-codex"
+mk_install "$DEV" DEV 0.1.0
+ln -s "$DEV/bin/ateam" "$CASE_LINK"
+run_relink_hook "dev checkout link"
+[ "$(readlink "$CASE_LINK")" = "$DEV/bin/ateam" ] || fail "dev checkout link: taken over"
+printf 'PASS link to a dev checkout is never touched\n'
+
 printf 'PASS all Codex ensure-ateam-link scratch regressions\n'

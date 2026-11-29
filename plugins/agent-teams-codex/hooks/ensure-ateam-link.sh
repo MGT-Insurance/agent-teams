@@ -67,11 +67,18 @@ if [ -L "$link" ]; then
     resolve_chain "$link"
     # Cyclic chain: user error, leave untouched.
     [ -z "$CYCLIC" ] || exit 0
-    # Only a link into some agent-teams-codex install is ours to refresh.
-    case "$RESOLVED" in
-        */agent-teams-codex/bin/ateam | */agent-teams-codex/*/bin/ateam) ;;
-        *) exit 0 ;;
-    esac
+    # Only a link into a Codex cache install is ours to refresh; a link to a
+    # dev checkout is never touched. Match both the canonical and the raw
+    # CODEX_HOME spelling so a dangling link (unresolvable dirname) still matches.
+    _raw="${CODEX_HOME:-$HOME/.codex}"
+    _cfg="$(cd "$_raw" 2>/dev/null && pwd -P)" || _cfg="$_raw"
+    _ours=""
+    for _c in "$_cfg" "$_raw"; do
+        case "$RESOLVED" in
+            "$_c"/plugins/cache/*/agent-teams-codex/bin/ateam | "$_c"/plugins/cache/*/agent-teams-codex/*/bin/ateam) _ours=1 ;;
+        esac
+    done
+    [ -n "$_ours" ] || exit 0
     own="$(cd "$PLUGIN_ROOT" 2>/dev/null && pwd -P)/bin/ateam"
     [ "$RESOLVED" != "$own" ] || exit 0
     [ -x "$target" ] || exit 0
@@ -83,7 +90,7 @@ if [ -L "$link" ]; then
         fi
     fi
     in_codex_cache || exit 0
-    ln -sfn "$target" "$link"
+    ln -sfn "$target" "$link" || true
     exit 0
 fi
 
