@@ -14,3 +14,6 @@ eval/runs/*
 
 # beads (bd >= 1.3.0) cooperative lock files, e.g. .beads.gate.lock beside .beads/
 *.gate.lock*
+
+# ateam binaries are published as GitHub Releases by CI (docs/release-binaries.md); built locally by scripts/build-binaries.sh. bin/ateam and bin/ateam.version stay tracked.
+/plugins/*/bin/ateam-*

@@ -53,13 +53,16 @@ failing status also blocks a merge.
 
 1. Render outputs and require the strict check to pass.
 2. Run the prompt-sync and setup tests that cover the changed surfaces.
-3. Run `scripts/build-binaries.sh`. One deterministic build per supported
-   platform populates the Claude bin tree, copies it to the Codex bin tree, and
-   verifies every platform binary and wrapper byte-for-byte.
+3. Optionally run `scripts/build-binaries.sh` to verify locally. One
+   deterministic build per supported platform populates the Claude bin tree,
+   copies it to the Codex bin tree, and verifies every platform binary and
+   wrapper byte-for-byte. The outputs are gitignored and not committed; CI
+   builds and publishes the release binaries.
 4. Choose plugin versions with `docs/plugin-versioning.md`. Update the three
    version-owning manifests together when the release affects both runtimes.
-5. Commit the canonical inputs, manifests, rendered outputs, plugin manifests,
-   and both binary trees as one complete release.
+5. Commit the canonical inputs, manifests, rendered outputs, and plugin
+   manifests (including both `ateam.version` files) as one complete release.
+   No binary trees are committed.
 
 Never publish a source-only prompt change or rebuild only one plugin's binary
 tree. The embedded Codex agent definitions ship inside `ateam`, so stale

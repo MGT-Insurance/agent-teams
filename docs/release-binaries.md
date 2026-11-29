@@ -13,9 +13,10 @@ plugin still updates the binary.
 1. PR-A (this contract, release workflow, wrapper fetch, join) merges while
    binaries are STILL committed, then `v<V>` is published.
 2. PR-B (`MGT-Insurance/dispatcher`) merges and deploys.
-3. Only then PR-C stops committing binaries.
+3. Only then PR-C stops committing binaries (`plugins/*/bin/ateam-*` is
+   gitignored; `bin/ateam` and `bin/ateam.version` stay tracked).
 
-Never merge C before B is deployed: Dispatcher setup hard-requires the
+Never merge C before B is deployed: pre-B Dispatcher setup hard-requires the
 committed linux-amd64 file.
 
 ## Frozen values
@@ -84,9 +85,8 @@ committed linux-amd64 file.
      `sh <repo>/scripts/build-binaries.sh $OS/$ARCH`, re-check (c), and exec.
      Otherwise exit non-zero. The stderr message names `V`, the URL tried, the
      reason (HTTP status, network, malformed SHA256SUMS, checksum, or write),
-     and the remedy. NEVER exec a binary whose `--version != V`. Until
-     binaries stop being committed (PR-C), this source-build fallback rewrites
-     the tracked `bin/ateam-<os>-<arch>` files in a developer checkout.
+     and the remedy. NEVER exec a binary whose `--version != V`. The
+     source-build fallback writes only gitignored `bin/ateam-<os>-<arch>` files.
    - f. STDOUT discipline: the wrapper writes NOTHING to stdout except what the
      exec'd binary writes. Hooks parse ateam stdout (e.g. hook-scan). All fetch
      and build progress goes to stderr.
@@ -101,3 +101,10 @@ committed linux-amd64 file.
     equal the Claude plugin.json version and the marketplace
     `metadata.version`, and both wrappers are identical. It runs in CI on every
     PR.
+11. **Wrapper stderr markers (interface to Dispatcher).** The wrapper's stderr
+    contains the literal substring `ateam: fetching ` when it downloads a
+    release binary, and `building from source` when it falls back to a source
+    build. `MGT-Insurance/dispatcher`'s setup step greps stderr for these to
+    label where its `ateam` came from (release, built, or already on disk).
+    They are a frozen interface: changing either string requires a matching
+    Dispatcher change.
