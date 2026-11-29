@@ -41,5 +41,12 @@ plugins changed, so treat it as a shared release and advance the minor.
 - Codex plugin: `plugins/agent-teams-codex/.codex-plugin/plugin.json` at
   `.version`
 
-The two Claude values must match exactly. All three values must obey the
-coordination rules above.
+- Release binary version files: `plugins/agent-teams/bin/ateam.version` and
+  `plugins/agent-teams-codex/bin/ateam.version` (see
+  [release-binaries.md](release-binaries.md))
+
+The two Claude values must match exactly. Both `ateam.version` files must be
+identical and always equal the Claude plugin version (the Codex plugin version
+is not the key, so a Codex-only patch bump leaves `ateam.version` unchanged).
+`scripts/check-release-version.sh` enforces this in CI. All version values must
+obey the coordination rules above.
