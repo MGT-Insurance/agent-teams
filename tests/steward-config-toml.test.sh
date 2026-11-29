@@ -7,7 +7,7 @@
 # Why a shell test on top of the Go tests: `go test` exercises
 # driAutoCompactWindow and stewardLaunchArgs in-process. What actually runs on
 # Eric's machine when he hand-starts the Steward from a terminal is the
-# committed platform binary (plugins/agent-teams/bin/ateam-darwin-arm64),
+# shipped platform binary (the released ateam-darwin-arm64),
 # started with NO CLAUDE_PLUGIN_OPTION_* env vars and no plugin.json in play
 # at all — config.toml is the sole config source (agent-teams-qox8). This is
 # the exact bug Eric hit live: a bare-terminal `ateam steward start` launched
@@ -80,7 +80,7 @@ mkhome() {
   (cd "$home" && bd init --prefix at --non-interactive >/dev/null)
 }
 
-# run_steward_start runs the real committed binary's `ateam steward start`
+# run_steward_start runs the real shipped binary's `ateam steward start`
 # against home in a BARE environment: no CLAUDE_PLUGIN_OPTION_* exported at
 # all, mirroring the terminal Eric hit the bug in. capture is truncated first
 # so a stale prior-run file can never leak a false pass. Combined

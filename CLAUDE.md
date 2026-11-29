@@ -59,7 +59,7 @@ go vet ./...                       # static checks
 go test ./...                      # Go unit tests
 go test -race ./...                # Go unit tests, race-detected
 gofmt -l <files>                   # must be empty (formatting gate)
-sh scripts/build-binaries.sh       # rebuild the 4 committed ateam binaries (see Release protocol)
+sh scripts/build-binaries.sh       # build the 4 ateam binaries locally (gitignored; CI publishes the release)
 
 # Shell-level hook/CLI tests live in tests/ — run individually:
 bash tests/<name>.test.sh
@@ -104,7 +104,7 @@ If you also maintain the Dispatcher cloud steward (`MGT-Insurance/dispatcher`, `
 Two shipped artifacts in one repo:
 
 - **`ateam` CLI** (Go). Entry point `cmd/ateam/`; verbs in `internal/verbs/` (each as a kong struct with `Run(*cli.Context) error`, wired via `RegisterAllKong` in `internal/verbs/kong_converted.go`); shared CLI plumbing in `internal/cli/`; beads access in `internal/bd/`; the global workspace in `internal/workspace/`. `ateam` is the ONLY sanctioned interface to the global `~/.agent-teams` workspace. Uses [kong](https://github.com/alecthomas/kong) for flag/arg parsing and help generation.
-- **The `agent-teams` Claude Code plugin** under `plugins/agent-teams/` — the `/dri` playbook, role agents, hooks, and skills. It ships the CLI as **prebuilt per-platform binaries** committed in `plugins/agent-teams/bin/` (`ateam-{darwin,linux}-{amd64,arm64}`); `bin/ateam` is a POSIX wrapper that execs the right one. **These committed binaries — not your local `go build` — are what run when the plugin is installed.** The role agent definitions live in `plugins/agent-teams/agents/`, generated from `promptsrc/` by `go run ./cmd/prompt-sync write`; that directory holds only the five role files.
+- **The `agent-teams` Claude Code plugin** under `plugins/agent-teams/` — the `/dri` playbook, role agents, hooks, and skills. It ships the CLI as **prebuilt per-platform binaries published as GitHub Releases** (`v<ateam.version>`, built by CI; see `docs/release-binaries.md`). `plugins/agent-teams/bin/ateam` is a tracked POSIX wrapper that fetches and checksum-verifies the release matching `bin/ateam.version` into `bin/ateam-{darwin,linux}-{amd64,arm64}` (gitignored) and execs it. **That fetched release binary — not your local `go build` — is what runs when the plugin is installed.** The role agent definitions live in `plugins/agent-teams/agents/`, generated from `promptsrc/` by `go run ./cmd/prompt-sync write`; that directory holds only the five role files.
 
 - **`internal/initiative`** owns reading and writing an initiative's routing data (repo/worktree/branch/... and the session/track ties) — the `key: value` lines inside an initiative bead's description. One matching rule, one read seam (`Of`), one write seam (`New`/`WithSession`/`WithTrack`), used instead of each call site re-implementing its own line scanner. See the package doc comment (`internal/initiative/doc.go`) for the frozen format contract before touching this data anywhere.
 
@@ -115,9 +115,9 @@ There is also a `dashboard/` (Node/TS, pnpm workspace: `shared`/`server`/`web`) 
 ## Conventions & Patterns
 
 - **Beads-first** for all task tracking; `bd remember` for project facts; never MEMORY.md. Memory routing for role/user learnings goes through `ateam learn` (see `plugins/agent-teams/CLAUDE.md`).
-- **🚨 Release protocol — rebuild binaries + bump version on ANY CLI change.** The committed binaries in `plugins/agent-teams/bin/` are what run at install time, and plugin updates only pick up changes when the relevant version changes. So whenever you change `ateam`'s behavior (new/changed/removed verb, flags, or output) OR any plugin content (skills, agents, hooks):
-  1. `sh scripts/build-binaries.sh` and commit the updated `plugins/agent-teams/bin/`.
+- **🚨 Release protocol — bump the version on ANY CLI change.** Binaries are no longer committed: CI publishes `v<V>` on merge and the wrapper fetches it at install time, and plugin updates only pick up changes when the relevant version changes. So whenever you change `ateam`'s behavior (new/changed/removed verb, flags, or output) OR any plugin content (skills, agents, hooks):
+  1. Do NOT commit binaries (`plugins/*/bin/ateam-*` is gitignored). Bump the version in step 2; `ateam.version` follows the Claude plugin version (`scripts/check-release-version.sh` enforces it in CI) and CI publishes `v<V>` on merge. To verify locally, `sh scripts/build-binaries.sh` builds the binaries uncommitted.
   2. Apply `docs/plugin-versioning.md`: both runtimes changed means advance the shared minor and reset both patches to zero; a runtime-only change increments only its patch. Keep the two Claude version locations identical.
   3. For a new verb, add the kong struct and wire it in `RegisterAllKong`. Help text is generated from kong struct tags — no separate `UsageText` entry required.
 
-  **No rebuild = the deployed `ateam` silently lacks your change; no version bump = installed sessions never pick it up.** A source-only PR that adds a verb is INCOMPLETE. (Detailed rationale in `cmd/ateam/CLAUDE.md` and `plugins/agent-teams/CLAUDE.md`.)
+  **No version bump = no release is published and installed sessions never pick up your change.** A source-only PR that adds a verb without a bump is INCOMPLETE. (Detailed rationale in `cmd/ateam/CLAUDE.md` and `plugins/agent-teams/CLAUDE.md`.)

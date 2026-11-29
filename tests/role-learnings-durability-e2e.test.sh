@@ -9,13 +9,35 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PLUGIN_ROOT="$ROOT/plugins/agent-teams"
 HOOKS="$PLUGIN_ROOT/hooks/scripts"
-ATEAM="$PLUGIN_ROOT/bin/ateam"
+
+# Offline: go-build into a temp bin/ beside the wrapper (no committed binary,
+# no network fetch), as tests/ateam.test.sh does.
+case "$(uname -s)" in Darwin) PLATFORM_OS=darwin ;; *) PLATFORM_OS=linux ;; esac
+case "$(uname -m)" in x86_64) PLATFORM_ARCH=amd64 ;; *) PLATFORM_ARCH=arm64 ;; esac
 
 PASS=0; FAIL=0
 pass() { echo "PASS $*"; PASS=$((PASS+1)); }
 fail() { echo "FAIL $*"; FAIL=$((FAIL+1)); }
 
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+
+mkdir -p "$T/bin"
+go build -C "$ROOT" -o "$T/bin/ateam-${PLATFORM_OS}-${PLATFORM_ARCH}" ./cmd/ateam
+cp "$PLUGIN_ROOT/bin/ateam" "$T/bin/ateam"
+chmod +x "$T/bin/ateam-${PLATFORM_OS}-${PLATFORM_ARCH}" "$T/bin/ateam"
+ATEAM="$T/bin/ateam"
+# Hooks resolve ateam via $CLAUDE_PLUGIN_ROOT/bin/ateam: point them at a shadow
+# plugin root whose bin/ is the temp one (everything else symlinked), so the
+# repo's own wrapper never tries a release fetch.
+PLUGIN_ROOT_REAL="$PLUGIN_ROOT"
+mkdir -p "$T/plugin"
+for e in "$PLUGIN_ROOT_REAL"/* "$PLUGIN_ROOT_REAL"/.[!.]*; do
+  [ -e "$e" ] || continue
+  [ "$(basename "$e")" = bin ] || ln -s "$e" "$T/plugin/$(basename "$e")"
+done
+ln -s "$T/bin" "$T/plugin/bin"
+PLUGIN_ROOT="$T/plugin"
+HOOKS="$PLUGIN_ROOT/hooks/scripts"
 
 export AGENT_TEAMS_HOME="$T/ws"
 export CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT"

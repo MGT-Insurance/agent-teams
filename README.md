@@ -373,7 +373,7 @@ The hook is registered once per repo by dropping a file at `$AGENT_TEAMS_HOME/wo
 
 The repo ships two artifacts:
 
-- **`ateam` Go CLI** (`cmd/ateam/`): the workspace CLI. Shipped as committed per-platform binaries in `plugins/agent-teams/bin/` (`ateam-{darwin,linux}-{amd64,arm64}`); `bin/ateam` is a POSIX wrapper that selects the right one.
+- **`ateam` Go CLI** (`cmd/ateam/`): the workspace CLI. Shipped as per-platform binaries on GitHub Releases (built by CI); `plugins/agent-teams/bin/ateam` is a POSIX wrapper that fetches the release matching `bin/ateam.version` and execs it (see `docs/release-binaries.md`).
 - **Claude Code plugin** (`plugins/agent-teams/`): the `/dri` playbook, role agents, hooks, and skills.
 
 Two separate beads databases — never confuse them: this repo's `.beads` holds all work beads (plain `bd create`); the global `~/.agent-teams` workspace holds only initiative-tracking beads and role memories, reached only via `ateam`. Agents read `CLAUDE.md` / `AGENTS.md` for the full workflow contract. Design docs and verification notes live in `docs/`.
@@ -406,7 +406,7 @@ go vet ./...
 go test ./...
 go test -race ./...                # required for internal/verbs changes — see below
 gofmt -l <files>                   # must produce no output
-sh scripts/build-binaries.sh       # rebuild the committed per-platform binaries
+sh scripts/build-binaries.sh       # build the per-platform binaries locally (gitignored, not committed)
 bash tests/<name>.test.sh          # run individual shell-level tests
 ```
 
@@ -423,8 +423,8 @@ pnpm typecheck                 # strict tsc across packages
 
 **Release protocol — required on ANY CLI or plugin change:**
 
-1. Run `sh scripts/build-binaries.sh` and commit the updated `plugins/agent-teams/bin/`.
+1. Do not commit binaries. Bump the version (step 2); `ateam.version` must equal the Claude plugin version (CI enforces it) and CI publishes `v<V>` on merge. `sh scripts/build-binaries.sh` builds them locally, uncommitted, for verification.
 2. Apply the coordinated [plugin versioning contract](docs/plugin-versioning.md). Claude and Codex always share `MAJOR.MINOR`; shared changes advance the minor and reset both patches, while runtime-only changes increment only that runtime's patch. Keep the two Claude version strings identical.
 3. For a new verb, add the kong struct and wire it in `RegisterAllKong`. Help text is generated from kong struct tags — no separate `UsageText` entry required.
 
-`claude plugin update` keys off the version: no bump means installed sessions silently keep the old copy. A source-only PR that changes `ateam` behavior or plugin content without rebuilding binaries and bumping the version is incomplete.
+`claude plugin update` keys off the version: no bump means installed sessions silently keep the old copy. A source-only PR that changes `ateam` behavior or plugin content without bumping the version is incomplete.

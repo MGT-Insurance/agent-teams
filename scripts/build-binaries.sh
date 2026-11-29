@@ -3,6 +3,11 @@
 # both runtime plugins, and verify that their complete bin directories agree.
 # Idempotent: safe to re-run after editing cmd/ateam.
 #
+# LOCAL-DEV TOOL. The outputs (plugins/*/bin/ateam-*) are gitignored and never
+# committed; the release workflow (.github/workflows/release.yml) is the only
+# publisher of binaries. The plugin wrapper also invokes this as its
+# source-checkout fallback.
+#
 # Usage: build-binaries.sh [<os>/<arch> ...]
 # With no args builds all four platforms; with args builds only those.
 # The version stamp comes from bin/ateam.version (see docs/release-binaries.md).
