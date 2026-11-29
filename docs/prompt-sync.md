@@ -64,7 +64,7 @@ failing status also blocks a merge.
    manifests (including both `ateam.version` files) as one complete release.
    No binary trees are committed.
 
-Never publish a source-only prompt change or rebuild only one plugin's binary
-tree. The embedded Codex agent definitions ship inside `ateam`, so stale
-binaries can otherwise reinstall old prompts even when repository text is
-current.
+Never publish a prompt change without a version bump. The embedded Codex agent
+definitions ship inside `ateam`, and installs only fetch a new release binary
+when `ateam.version` changes, so an unbumped change keeps serving old prompts
+even when repository text is current.
