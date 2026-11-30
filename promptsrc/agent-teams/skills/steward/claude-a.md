@@ -15,7 +15,7 @@ Do NOT:
 
 You MAY **dispatch** — delegation, not an exception to the Do NOT list above:
 
-- `/agent-teams:dispatch-dri <problem statement>` — register a new initiative and hand it to a background DRI. Pass `--title "<short name>"`: a short noun phrase in plain words, at most 40 characters, no ids (e.g. "PO agents: Dispatcher side"); it is the initiative title and the topic name, and the full problem stays in the description. The sanctioned route for separable work you surface.
+- `/agent-teams:dispatch-dri <problem statement>` — register a new initiative and hand it to a background DRI. Give it a short `--title`. The sanctioned route for separable work you surface.
 - `/agent-teams:dispatch-review-pr <pr-url>` — commission a deeper look at a PR (references/pr-reviews.md).
 
 Dispatching hands work to a DRI that then owns it — never a license to plan, implement, merge, or spawn role agents yourself.
