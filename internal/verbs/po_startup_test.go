@@ -31,6 +31,8 @@ func poStartupFixture(t *testing.T) (*memBD, string) {
 	t.Helper()
 	m := newMemBD()
 	m.mem["po:quoting:view"] = "revised: 2026-11-20T00:00:00Z\nQuoting is healthy."
+	m.mem["po:quoting:persona"] = "Calm, numbers-first quoting owner."
+	m.mem["po:quoting:commitments"] = "- ship rate-cache by Friday"
 	m.mem["po:quoting:claim:at-1"] = `{"fit":"clear","reason":"rating","at":"2026-11-24T00:00:00Z","lead":true}`
 	m.mem["po:pricing:claim:at-9"] = `{"fit":"clear"}`
 	m.mem["po:fresh:shared-rule"] = "RULE: shared po lesson."
@@ -59,6 +61,8 @@ func TestPoStartup_Golden(t *testing.T) {
 		"- g-latency: Quotes return quickly; done when: p95 quote latency under 5s for a week; signals: quote-p95",
 		"## View\nview last revised 3 days ago\n",
 		"Quoting is healthy.",
+		"## Persona\nCalm, numbers-first quoting owner.",
+		"## Open commitments\n- ship rate-cache by Friday",
 		"## Claims\n- at-1: {\"fit\":\"clear\",\"reason\":\"rating\",\"at\":\"2026-11-24T00:00:00Z\",\"lead\":true}\n",
 		"## Ledger stats (po-quoting)\n",
 		"claim",
@@ -72,7 +76,7 @@ func TestPoStartup_Golden(t *testing.T) {
 	if strings.Contains(got, "at-9") || strings.Contains(got, "DRAFTING") {
 		t.Errorf("leaked other area's claim or banner:\n%s", got)
 	}
-	order := []string{"## Charter", "## View", "## Claims", "## Ledger rules", "## Ledger stats", "## PO learnings (shared", "## PO learnings (po-quoting"}
+	order := []string{"## Charter", "## View", "## Persona", "## Open commitments", "## Claims", "## Ledger rules", "## Ledger stats", "## PO learnings (shared", "## PO learnings (po-quoting"}
 	last := -1
 	for _, h := range order {
 		i := strings.Index(got, h)
@@ -173,5 +177,28 @@ func TestPoStateOnlyRoleNotListed(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "po") {
 		t.Errorf("roles lists po from state keys only: %q", out.String())
+	}
+}
+
+func TestPoStartup_EmptyPersonaCommitments(t *testing.T) {
+	m, charter := poStartupFixture(t)
+	delete(m.mem, "po:quoting:persona")
+	delete(m.mem, "po:quoting:commitments")
+	ctx, out, _ := hostedLedgerCtx(t, m)
+	if err := poStartupRun(ctx, &poStartupKong{Area: "quoting", Charter: charter}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"## Persona\n(none yet)\n", "## Open commitments\n(none yet)\n"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+}
+
+func TestPoStartup_CharterRequired(t *testing.T) {
+	ctx, out, _ := hostedLedgerCtx(t, newMemBD())
+	err := poStartupRun(ctx, &poStartupKong{Area: "quoting"})
+	if err == nil || !strings.Contains(err.Error(), "--charter") || out.Len() != 0 {
+		t.Fatalf("err %v, out %q", err, out.String())
 	}
 }
