@@ -58,9 +58,9 @@ Rules (both the writer and every reader copy these verbatim):
 
 Write the body to a temp file first (avoids the newline-# safety prompt), then:
 
-    ateam register --title "<problem statement, short>" --file /tmp/initiative-body.txt
+    ateam register --title "<short name>" --file /tmp/initiative-body.txt
 
-This prints the new issue id on stdout.
+This prints the new issue id on stdout. The `--title` is a short noun phrase: plain words in normal case, at most 40 characters, no ids (e.g. "PO agents: Dispatcher side"). It is the initiative title and the topic name; the full problem statement stays in the description.
 
 - Resume match (open): `ateam resume-match "$PWD"` — id of the OPEN initiative whose description contains an exact `worktree: <path>` line, or nothing (exact-line matching avoids prefix collisions like `/a/b` matching `worktree: /a/b/c`).
 - Resume match (closed): `ateam resume-match-closed "$PWD"` — same over CLOSED initiatives (most-recent first); the no-parameter /dri flow calls this when there's no open match, so a delivered/closed initiative in the cwd is surfaced (resume vs. start new) instead of silently ignored.

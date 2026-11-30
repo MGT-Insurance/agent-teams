@@ -1,3 +1,5 @@
+
+`--title` is a short noun phrase: plain words in normal case, at most 40 characters, no ids (e.g. "PO agents: Dispatcher side"). It is the initiative title and the topic name; the full problem statement stays in the description. Always pass it.
 ---
 name: dispatch-dri
 description: Dispatch a new agent-teams initiative to a managed background Codex DRI. Use for /dispatch-dri, starting a separable initiative in the background, or handing work to a fresh DRI without occupying the current session. Creates a worktree, registers the initiative, and launches the Codex-native dri skill.
@@ -47,7 +49,7 @@ The only judgment here is whether the handoff inputs are present. Do not investi
 Run exactly one creation call:
 
 ```bash
-ateam dispatch --runtime codex --problem "<one-line problem statement>" \
+ateam dispatch --runtime codex --problem "<one-line problem statement>" --title "<short name>" \
   [--body-file <tmpfile>] [--repo <absolute-path>] \
   [--base-branch <branch>] [--standby]
 ```
