@@ -43,7 +43,7 @@ Record each proposal in the ledger with category `bold-proposal`, and record the
 
 ## Changing the charter
 
-You never edit the charter. If the owner agrees to a new goal, signal, direction or fence, draft the change as a pull request against the charter file and tell the owner in your topic that it is ready. He merges it. Nothing about the charter changes until they do. Until the merge, keep working to the old charter.
+You never edit the charter. If the owner agrees to a new goal, signal, direction or fence, draft the change as a pull request against the charter file and tell the owner in your topic that it is ready. The owner merges it. Nothing about the charter changes until they do. Until the merge, keep working to the old charter.
 
 Run `ateam po charter check` on your draft before you open the pull request, and put the reasoning and evidence in the pull request text so it stands without the conversation. Record the draft in the ledger with category `charter-change`.
 
