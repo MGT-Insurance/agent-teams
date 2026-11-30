@@ -48,9 +48,7 @@
 //     absolute, none containing "..", none containing a newline ("**" is
 //     allowed);
 //   - watch-duplicate: a repo appears once in watch;
-//   - watch-repo-unlisted: when repos[] is non-empty it is the declared repo
-//     list, so every watch repo must be in it (not checked when repos[] is
-//     empty);
+//     (a watch repo need not be listed in repos[]; a PO may watch other repos);
 //
 // Rulings (Eric): no separate area-scoping field beyond the match rules; judgment
 // over timers.

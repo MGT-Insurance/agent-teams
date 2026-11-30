@@ -27,11 +27,10 @@ const (
 	RuleTargetOp     = "target-op"
 	RuleTargetValue  = "target-value"
 
-	RuleUnknownKey        = "unknown-key"
-	RuleWatchRepo         = "watch-repo"
-	RuleWatchRepoUnlisted = "watch-repo-unlisted"
-	RuleWatchPaths        = "watch-paths"
-	RuleWatchDuplicate    = "watch-duplicate"
+	RuleUnknownKey     = "unknown-key"
+	RuleWatchRepo      = "watch-repo"
+	RuleWatchPaths     = "watch-paths"
+	RuleWatchDuplicate = "watch-duplicate"
 )
 
 // knownKeys are the top-level front matter keys a charter may use.
@@ -199,13 +198,9 @@ func editDistance(a, b string) int {
 	return prev[len(b)]
 }
 
-// validateWatch applies the watch-* rules. watch-repo-unlisted applies only
-// when repos: is non-empty (then it is the declared repo list).
+// validateWatch applies the watch-* rules. A watch repo need not appear in
+// repos: a PO may opt in to PR notices for repos outside its own area.
 func validateWatch(c *Charter, add func(rule, f string, a ...any)) {
-	listed := map[string]bool{}
-	for _, r := range c.Repos {
-		listed[strings.ToLower(r)] = true
-	}
 	seen := map[string]bool{}
 	for i, w := range c.Watch {
 		validRepo := watchRepoRE.MatchString(w.Repo)
@@ -217,9 +212,6 @@ func validateWatch(c *Charter, add func(rule, f string, a ...any)) {
 				add(RuleWatchDuplicate, "watch repo %q is listed more than once", w.Repo)
 			}
 			seen[key] = true
-			if len(listed) > 0 && !listed[key] {
-				add(RuleWatchRepoUnlisted, "watch repo %q is not in repos:; add it there or remove the watch entry", w.Repo)
-			}
 		}
 		for _, p := range w.Paths {
 			switch {

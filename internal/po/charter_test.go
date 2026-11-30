@@ -205,7 +205,6 @@ func TestWatchPathAndRepoRules(t *testing.T) {
 		"blank path":   {`paths: ["**"]`, `paths: [" "]`, RuleWatchPaths},
 		"no slash":     {"repo: mgt-insurance/midgard\n    paths", "repo: midgard\n    paths", RuleWatchRepo},
 		"newline repo": {"repo: mgt-insurance/midgard\n    paths", "repo: \"mgt-insurance/mid\\ngard\"\n    paths", RuleWatchRepo},
-		"unlisted":     {"repo: mgt-insurance/midgard\n    paths", "repo: other/repo\n    paths", RuleWatchRepoUnlisted},
 	} {
 		src := strings.Replace(good, c[0], c[1], 1)
 		if src == good {
@@ -215,10 +214,10 @@ func TestWatchPathAndRepoRules(t *testing.T) {
 			t.Errorf("%s: rules=%q want %q", name, got, c[2])
 		}
 	}
-	// Unlisted is not checked when repos: is absent.
-	noRepos := strings.Replace(strings.Replace(good, "repos: [mgt-insurance/midgard, mgt-insurance/dispatcher]\n", "", 1), "mgt-insurance/midgard\n    paths", "x/y\n    paths", 1)
-	if v := checkWithTimeout(t, noRepos); len(v) != 0 {
-		t.Errorf("no repos: %+v", v)
+	// A watch repo outside repos: is allowed.
+	other := strings.Replace(good, "repo: mgt-insurance/midgard\n    paths", "repo: other/repo\n    paths", 1)
+	if v := checkWithTimeout(t, other); len(v) != 0 {
+		t.Errorf("unlisted watch repo should be allowed: %+v", v)
 	}
 }
 
