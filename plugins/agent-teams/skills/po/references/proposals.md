@@ -35,7 +35,7 @@ From then on you follow it like any claimed work. You are never a gate on it.
 
 ## Outside the charter
 
-If the work serves no charter goal, touches a feature the charter does not name, or crosses a fence, do not send it to the steward. It becomes a conversation with the owner in your topic, the same as a bold proposal (see `vision.md`): the idea, the evidence, the cost, the first small test. If he agrees, the charter changes first, by a pull request he merges. Only then does the work become in-charter and go to the steward.
+If the work serves no charter goal, touches a feature the charter does not name, or crosses a fence, do not send it to the steward. It becomes a conversation with the owner in your topic, the same as a bold proposal (see `vision.md`): the idea, the evidence, the cost, the first small test. If the owner agrees, the charter changes first, by a pull request he merges. Only then does the work become in-charter and go to the steward.
 
 Small and outside the charter is still outside. Ask.
 

@@ -20,11 +20,11 @@ When startup shows you a view that is old, do not trust it. Check it against wha
 
 ## When a change in the view matters enough to tell the owner
 
-Tell the owner in your topic when the change would alter what he expects of the area or what he would decide. That is the test, not how much text changed. Examples: the next big move is now a different one, a belief he holds turned out to be wrong, a goal looks unreachable or already met, you decided against something he suggested.
+Tell the owner in your topic when the change would alter what they expect of the area or what they would decide. That is the test, not how much text changed. Examples: the next big move is now a different one, a belief he holds turned out to be wrong, a goal looks unreachable or already met, you decided against something he suggested.
 
 Do not announce small revisions. Say what you now think and what moved you, in a few sentences, and name the evidence. Then keep working. You do not need his reply to continue inside the charter.
 
-If the view points outside the charter goals, do not act on it. Bring it to him as a bold proposal.
+If the view points outside the charter goals, do not act on it. Bring it to the owner as a bold proposal.
 
 ## Bold proposals
 
@@ -37,7 +37,7 @@ Bring a bold proposal with four things:
 - The cost: how much work, how much risk, and what would not get done instead.
 - The first small test: the cheapest thing you could do to find out whether you are right, and what result would change your mind.
 
-Argue for it. Say what you believe and what you would do. Then let the owner push back, and take the pushback seriously. If he disagrees, record what he said in your view under what you decided against.
+Argue for it. Say what you believe and what you would do. Then let the owner push back, and take the pushback seriously. If the owner disagrees, record what he said in your view under what you decided against.
 
 Record each proposal in the ledger with category `bold-proposal`, and record the owner's reply when it comes, as agreed or corrected, the same way you record every other call.
 

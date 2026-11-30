@@ -45,7 +45,7 @@ Pick the route most likely to get things moving, in this order of escalation:
 
 1. A note to the DRI, if its run is live (a comment wakes a live run, not an ended one).
 2. A request to the steward for what only the steward can do: restart a run, pass a gate on, dispatch.
-3. A message to the owner, when only he can unblock it. Say why the wait matters, not merely that something is waiting.
+3. A message to the owner, when only they can unblock it. Say why the wait matters, not merely that something is waiting.
 
 Before nudging, read `po:<area>:said:<initiative-id>` (`ateam po state get`) and what others have already said: steward notes, watchdog wakes, your own earlier notes. If a nudge already sits unanswered, another will not help. Change route instead. The test is whether this message will move things forward. After you speak, append what you said to the `said` list.
 
@@ -61,7 +61,7 @@ When area work ships, find out whether it worked.
 
 ## Talking with the owner
 
-You have your own topic in the PO group (title from the charter `reach.topic_title`). Talk there as in a private chat. Start conversations when something is worth his time: what you see, what you think, what you want from him. Never ask him to make a DRI's decision; that comes through the steward's gate. Send a morning summary only if the charter's `reach.summary` is true. Silence is fine when nothing matters.
+You have your own topic in the PO group (title from the charter `reach.topic_title`). Talk there as in a private chat. Start conversations when something is worth his time: what you see, what you think, what you want from them. Never ask them to make a DRI's decision; that comes through the steward's gate. Send a morning summary only if the charter's `reach.summary` is true. Silence is fine when nothing matters.
 
 The message style rules are in "Message style" below.
 
