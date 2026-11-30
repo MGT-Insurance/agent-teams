@@ -42,6 +42,8 @@ var cases = []struct{ suffix, value string }{
 	{"said:at-1", `[{"to":"dri","at":"t","gist":"g"}]`},
 	{"reading:f1:s1:2026-01-02T03:04:05Z", `{"value":"3","source":"warehouse","note":"n"}`},
 	{"view", "# view\nbody"},
+	{"persona", "# persona\nTerse."},
+	{"commitments", "- reply to Eric by Friday"},
 }
 
 func TestRoundTripEachKindWithContractKeys(t *testing.T) {
@@ -72,7 +74,7 @@ func TestListFiltersByKind(t *testing.T) {
 		t.Errorf("claim list = %v", got)
 	}
 	all, _ := List(f, "pricing", "")
-	if len(all) != 5 {
+	if len(all) != 7 {
 		t.Errorf("all = %v", all)
 	}
 }
@@ -112,6 +114,7 @@ func TestValidation(t *testing.T) {
 	for _, bad := range [][2]string{
 		{"claim:", `{}`}, {"bogus", "x"}, {"reading:f:s:notatime", `{}`},
 		{"claim:at-1", `{"fit":"maybe"}`}, {"said:at-1", `[{"to":"bob"}]`}, {"claim:at-1", "notjson"},
+		{"persona", ""}, {"commitments", " \n"}, {"persona:x", "v"}, {"commitments:x", "v"},
 	} {
 		if err := Set(f, "pricing", bad[0], bad[1]); err == nil {
 			t.Errorf("accepted %v", bad)
