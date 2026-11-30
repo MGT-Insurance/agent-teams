@@ -15,8 +15,9 @@
 // # 1. Charter format
 //
 // A charter is a markdown file with YAML front matter. The prose after the
-// front matter is context only; nothing parses it. Location:
-// users/eric.lloyd/po-charters/<area>.md. Front matter keys (see Charter in
+// front matter is context only; nothing parses it. Location: a path given by
+// --charter (ateam po startup <area> --charter <path>), not any one owner's
+// folder. Front matter keys (see Charter in
 // types.go):
 //
 //	area        kebab-case area name
@@ -41,20 +42,42 @@
 //
 // # 2. PO agent definition (consumed by the Dispatcher handoff bead 9yj.8)
 //
-// One Dispatcher agent definition per PO, mirroring steward.md:
+// There is ONE PO agent definition, shared by every area, with one long-lived
+// instance per area. The definition lives in the owner's own agent folder,
+// never in Dispatcher's shared agents/, and is not duplicated per area:
 //
-//	file             users/eric.lloyd/agents/po-<area>.md
 //	model            anthropic/claude-opus (exact id per the Dispatcher catalog)
-//	budget_usd_per_day  20 (advisory, adjustable per PO)
-//	thread           continuous
-//	schedule         safety net, as guidance: 15 min while work is in flight,
-//	                 hourly otherwise; the PO may override
-//	prompt_command   ateam po startup <area>
+//	budget_usd_per_day  20 (advisory per instance; the anchor bead's budget:
+//	                 header overrides it)
+//	thread           continuous, keyed per instance
 //	cli_allow        ateam po startup, ateam po state, ateam po charter check,
 //	                 ateam list, ateam show, ateam learn po,
-//	                 ateam learn po-<area>,
-//	                 ateam steward ledger record/stats/recall --persona po-<area>
-//	charter          users/eric.lloyd/po-charters/<area>.md
+//	                 ateam learn po-{instance},
+//	                 ateam steward ledger record/stats/recall
+//	                 --persona po-{instance}
+//	                 ({instance} is filled by Dispatcher with the area, so an
+//	                 instance cannot touch another area's records)
+//
+// An instance is anchored on one long-lived bead of type po-area with headers:
+//
+//	area:     kebab-case area name (the instance key)
+//	charter:  path to the area's charter file (see section 1)
+//	budget:   optional USD per day, overriding the default
+//
+// Instance rules:
+//
+//   - Dispatcher derives the instance name po-<area> from the instance key,
+//     for the stamp (from <owner>/po-<area>) and for command scoping.
+//   - The instance's startup is "ateam po startup <area> --charter <path>";
+//     both values are taken from the anchor bead. --charter is required.
+//   - Fresh sessions follow Dispatcher's existing continuous-session rules (a
+//     tripped cap, a config change, or a timed-out session restarting under
+//     the same key). There is no custom schedule. Each fresh session runs
+//     startup and reloads the records in section 3.
+//   - Nothing important lives only in the transcript: the instance writes its
+//     view, persona and commitments to the records in section 3 and reloads
+//     them at startup.
+//   - Closing the anchor bead retires the instance.
 //
 // One PO Telegram group with one topic per PO on the existing bot (topic
 // title from the charter reach.topic_title).
@@ -65,6 +88,10 @@
 //	po:<area>:said:<initiative-id>   -> [{to: dri|steward|eric, at, gist}]
 //	po:<area>:reading:<feature-id>:<signal-id>:<rfc3339> -> {value, source, note}
 //	po:<area>:view                   -> markdown
+//	po:<area>:persona                -> markdown (the instance's own voice,
+//	                                    working style and the owner's standing
+//	                                    preferences)
+//	po:<area>:commitments            -> markdown (open promises and waits)
 //
 // Ledger key prefix: poledger.<area>. (the steward stays stewardledger.).
 //
