@@ -16,6 +16,9 @@ const (
 	KindSaid    = "said"
 	KindReading = "reading"
 	KindView    = "view"
+
+	KindPersona     = "persona"
+	KindCommitments = "commitments"
 )
 
 // ErrUnreachable is returned when the hosted store cannot be reached. Its text
@@ -67,8 +70,9 @@ func KeyPrefix(area string) (string, error) {
 // KindOf returns the kind of a key suffix (the part after po:<area>:), or ""
 // when the suffix is not in the contract key scheme.
 func KindOf(suffix string) string {
-	if suffix == KindView {
-		return KindView
+	switch suffix {
+	case KindView, KindPersona, KindCommitments:
+		return suffix
 	}
 	for _, k := range []string{KindClaim, KindSaid, KindReading} {
 		if strings.HasPrefix(suffix, k+":") {
@@ -81,12 +85,14 @@ func KindOf(suffix string) string {
 // ValidateSuffix checks a key suffix against the contract key scheme:
 //
 //	view
+//	persona
+//	commitments
 //	claim:<initiative-id>
 //	said:<initiative-id>
 //	reading:<feature-id>:<signal-id>:<rfc3339>
 func ValidateSuffix(suffix string) error {
 	switch KindOf(suffix) {
-	case KindView:
+	case KindView, KindPersona, KindCommitments:
 		return nil
 	case KindClaim, KindSaid:
 		_, id, _ := strings.Cut(suffix, ":")
@@ -104,12 +110,16 @@ func ValidateSuffix(suffix string) error {
 		}
 		return nil
 	}
-	return fmt.Errorf("invalid key %q: want view, claim:<id>, said:<id> or reading:<feature>:<signal>:<rfc3339>", suffix)
+	return fmt.Errorf("invalid key %q: want view, persona, commitments, claim:<id>, said:<id> or reading:<feature>:<signal>:<rfc3339>", suffix)
 }
 
 // ValidateValue checks that value has the shape its key's kind requires.
 func ValidateValue(suffix, value string) error {
 	switch KindOf(suffix) {
+	case KindPersona, KindCommitments:
+		if strings.TrimSpace(value) == "" {
+			return fmt.Errorf("%s value is empty: want non-empty markdown", suffix)
+		}
 	case KindClaim:
 		var c Claim
 		if err := json.Unmarshal([]byte(value), &c); err != nil {

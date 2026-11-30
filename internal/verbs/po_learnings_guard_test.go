@@ -57,3 +57,15 @@ func TestSeedAndTopicsRouteThroughPOGuard(t *testing.T) {
 		t.Fatal("PO state key read as a steward topic")
 	}
 }
+
+func TestIsPOStateKeyPersonaCommitments(t *testing.T) {
+	for k, want := range map[string]bool{
+		"po:quoting:persona":     true,
+		"po:quoting:commitments": true,
+		"po:hot:persona":         false,
+	} {
+		if got := isPOStateKey(k); got != want {
+			t.Errorf("isPOStateKey(%q) = %v, want %v", k, got, want)
+		}
+	}
+}

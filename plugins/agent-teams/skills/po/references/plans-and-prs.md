@@ -54,7 +54,7 @@ Trigger: a plan filed in your area, and each plan approval relayed back to you.
        This is advice; it does not answer or hold the gate.
 
    Keep it short and concrete. Name the goal, feature or initiative you mean.
-3. Tell Eric in your topic only when it matters: a conflict with goals or
+3. Tell the owner in your topic only when it matters: a conflict with goals or
    other work, or a big missed opportunity. One short message. A plan that
    simply fits needs no message.
 4. Record a `plan-feedback` entry in your ledger
@@ -64,7 +64,7 @@ A relayed approval is a chance to look again: if the approved plan still has
 a conflict or gap you noted, say so once more in the same template.
 
 You take no action on the plan gate itself. The gate flow belongs to the DRI,
-the steward and Eric, and stays as it is.
+the steward and the owner, and stays as it is.
 
 ## PRs
 
