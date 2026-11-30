@@ -74,7 +74,7 @@ func TestListFiltersByKind(t *testing.T) {
 		t.Errorf("claim list = %v", got)
 	}
 	all, _ := List(f, "pricing", "")
-	if len(all) != 5 {
+	if len(all) != 7 {
 		t.Errorf("all = %v", all)
 	}
 }
