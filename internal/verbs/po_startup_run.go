@@ -44,6 +44,9 @@ func poStartupRun(ctx *cli.Context, c *poStartupKong) error {
 	if err != nil {
 		return cli.Usagef("ateam po startup: %v", err)
 	}
+	if strings.TrimSpace(c.Charter) == "" {
+		return cli.Usagef("ateam po startup: --charter <path> is required (the instance's charter file)")
+	}
 	store, err := poStateStoreOf(ctx, "startup")
 	if err != nil {
 		return fmt.Errorf("ateam po startup: %w", err)
@@ -51,6 +54,14 @@ func poStartupRun(ctx *cli.Context, c *poStartupKong) error {
 
 	charter := poStartupCharter(c)
 	view, ok, err := po.Get(store, c.Area, po.KindView)
+	if err != nil {
+		return fmt.Errorf("ateam po startup: %w", err)
+	}
+	personaText, _, err := po.Get(store, c.Area, po.KindPersona)
+	if err != nil {
+		return fmt.Errorf("ateam po startup: %w", err)
+	}
+	commitments, _, err := po.Get(store, c.Area, po.KindCommitments)
 	if err != nil {
 		return fmt.Errorf("ateam po startup: %w", err)
 	}
@@ -75,6 +86,8 @@ func poStartupRun(ctx *cli.Context, c *poStartupKong) error {
 	sections := []struct{ heading, body string }{
 		{"## Charter", charter},
 		{"## View", poStartupViewText(view, ok, poStartupNow())},
+		{"## Persona", poStartupRecordText(personaText)},
+		{"## Open commitments", poStartupRecordText(commitments)},
 		{"## Claims", poStartupClaimsText(prefix, claims)},
 		{"## Ledger rules", poStartupRulesIntro + "\n\n" + stewardSharedLedgerRules},
 		{"## Ledger stats (" + persona + ")", stats},
@@ -102,11 +115,8 @@ func poStartupRun(ctx *cli.Context, c *poStartupKong) error {
 // text: the full summary when valid, otherwise the drafting-mode banner.
 func poStartupCharter(c *poStartupKong) string {
 	path := c.Charter
-	if path == "" {
-		path = "users/eric.lloyd/po-charters/" + c.Area + ".md"
-	}
 	banner := func(why string) string {
-		return "DRAFTING MODE: " + why + "\nUntil a valid charter is merged, read and ask only: no claims, no nudges, no comments on initiatives or PRs, no new work. Say so in your topic and ask Eric for the charter.\n"
+		return "DRAFTING MODE: " + why + "\nUntil a valid charter is merged, read and ask only: no claims, no nudges, no comments on initiatives or PRs, no new work. Say so in your topic and ask the owner for the charter.\n"
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -167,6 +177,14 @@ func poCharterText(ch *po.Charter, path string) string {
 	}
 	fmt.Fprintf(&b, "Reach: topic %q, summary %t\n", ch.Reach.TopicTitle, ch.Reach.Summary)
 	return b.String()
+}
+
+// poStartupRecordText renders a free-text state record, or "(none yet)".
+func poStartupRecordText(text string) string {
+	if strings.TrimSpace(text) == "" {
+		return "(none yet)\n"
+	}
+	return text
 }
 
 // poStartupViewText renders the view with its age. A view that starts with a
