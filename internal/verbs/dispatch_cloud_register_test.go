@@ -490,3 +490,49 @@ func TestRegisterOnly_OutsiderFlagRefusals(t *testing.T) {
 		})
 	}
 }
+
+func TestRegisterOnly_TitleFlagBecomesInitiativeTitle(t *testing.T) {
+	h := registerOnlyHarness(t, registerOnlyConfig)
+	h.cmd.Title = "  PO agents: Dispatcher side  "
+	if err := h.cmd.Validate(); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	if err := h.cmd.Run(h.ctx); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if got := h.cloudCalls[0][1]; got != "--title=PO agents: Dispatcher side" {
+		t.Errorf("title arg = %q, want the trimmed --title", got)
+	}
+}
+
+func TestRegisterOnly_TitleFlagCutKeepsValidUTF8(t *testing.T) {
+	h := registerOnlyHarness(t, registerOnlyConfig)
+	h.cmd.Title = strings.Repeat("a", 70) + "— tail"
+	if err := h.cmd.Run(h.ctx); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	title := strings.TrimPrefix(h.cloudCalls[0][1], "--title=")
+	if title != strings.Repeat("a", 70) || !utf8.ValidString(title) {
+		t.Errorf("title = %q, want the 70 a's before the em dash", title)
+	}
+}
+
+func TestDispatchTitle_ValidateRefusesMultilineOrBlank(t *testing.T) {
+	for _, title := range []string{"two\nlines", "a\rb", "   "} {
+		c := &dispatchKong{Problem: "p", Title: title}
+		if err := c.Validate(); err == nil {
+			t.Errorf("Validate accepted --title %q", title)
+		}
+	}
+}
+
+func TestDispatchTitle_DefaultsToCutProblem(t *testing.T) {
+	c := &dispatchKong{Problem: strings.Repeat("a", 70) + "— tail"}
+	if got := c.initiativeTitle(); got != strings.Repeat("a", 70) {
+		t.Errorf("initiativeTitle() = %q, want the rune-safe cut of --problem", got)
+	}
+	c.Title = "Short name"
+	if got := c.initiativeTitle(); got != "Short name" {
+		t.Errorf("initiativeTitle() = %q, want --title", got)
+	}
+}
