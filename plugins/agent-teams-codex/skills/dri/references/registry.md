@@ -15,9 +15,7 @@ The global registry contains one issue per initiative. Access it only through
 
 The description schema is line-oriented:
 
-```
-
-The `--title` is a short noun phrase: plain words in normal case, at most 40 characters, no ids (e.g. "PO agents: Dispatcher side"). It is the initiative title and the topic name; the full problem statement stays in the description.text
+```text
 problem: <one-line statement>
 repo: <absolute main-repo path>
 worktree: <absolute DRI checkout>
@@ -45,6 +43,8 @@ epic in the project repo, assemble the schema above in a temporary file, then:
 ```bash
 ateam register --title "<short name>" --file <body-file>
 ```
+
+The `--title` is a short noun phrase: plain words in normal case, at most 40 characters, no ids (e.g. "PO agents: Dispatcher side"). It is the initiative title and the topic name; the full problem statement stays in the description.
 
 The body must identify the main repository, the DRI's current checkout and
 branch, `mode: interactive`, `runtime: codex`, and the new project epic. Prefer

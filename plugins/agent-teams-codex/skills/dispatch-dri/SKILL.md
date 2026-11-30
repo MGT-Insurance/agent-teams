@@ -1,5 +1,3 @@
-
-`--title` is a short noun phrase: plain words in normal case, at most 40 characters, no ids (e.g. "PO agents: Dispatcher side"). It is the initiative title and the topic name; the full problem statement stays in the description. Always pass it.
 ---
 name: dispatch-dri
 description: Dispatch a new agent-teams initiative to a managed background Codex DRI. Use for /dispatch-dri, starting a separable initiative in the background, or handing work to a fresh DRI without occupying the current session. Creates a worktree, registers the initiative, and launches the Codex-native dri skill.
@@ -53,6 +51,8 @@ ateam dispatch --runtime codex --problem "<one-line problem statement>" --title 
   [--body-file <tmpfile>] [--repo <absolute-path>] \
   [--base-branch <branch>] [--standby]
 ```
+
+`--title` is a short noun phrase: plain words in normal case, at most 40 characters, no ids (e.g. "PO agents: Dispatcher side"). It is the initiative title and the topic name; the full problem statement stays in the description. Always pass it.
 
 Omit `--body-file` only when no additional human context exists. Never use `--no-launch`. `ateam dispatch` handles slug creation, worktree creation, initiative registration, and submission of the Codex-native DRI skill through the managed app-server. Work beads remain the DRI's responsibility.
 
