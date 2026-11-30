@@ -46,14 +46,22 @@ const (
 
 // Charter is the YAML front matter of a PO charter file.
 type Charter struct {
-	Area     string    `yaml:"area"`
-	Mission  string    `yaml:"mission"`
-	Repos    []string  `yaml:"repos"`
-	Features []Feature `yaml:"features"`
-	Goals    []Goal    `yaml:"goals"`
-	Signals  []Signal  `yaml:"signals"`
-	Fences   []Fence   `yaml:"fences"`
-	Reach    Reach     `yaml:"reach"`
+	Area     string       `yaml:"area"`
+	Mission  string       `yaml:"mission"`
+	Repos    []string     `yaml:"repos"`
+	Features []Feature    `yaml:"features"`
+	Goals    []Goal       `yaml:"goals"`
+	Signals  []Signal     `yaml:"signals"`
+	Fences   []Fence      `yaml:"fences"`
+	Reach    Reach        `yaml:"reach"`
+	Watch    []WatchEntry `yaml:"watch"`
+}
+
+// WatchEntry opts a PO in to broad PR notices for one repo. Repo is a GitHub
+// owner/name; Paths are path globs, where "**" means the whole repo.
+type WatchEntry struct {
+	Repo  string   `yaml:"repo"`
+	Paths []string `yaml:"paths"`
 }
 
 // Feature is a named part of the area and the rules matching work to it.

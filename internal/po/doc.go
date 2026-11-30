@@ -29,6 +29,9 @@
 //	            query, target?{op: >=|<=, value}}
 //	fences[]    {what, reason}
 //	reach       {topic_title, summary: bool (default false)}
+//	watch[]     {repo: GitHub owner/name, paths[]: path globs, "**" = the
+//	            whole repo}; optional. A PO lists a repo here to opt in to
+//	            broad PR notices for it. Omit the key for no broad notices.
 //
 // Validation rules (checked by `ateam po charter check`, bead 9yj.2):
 //
@@ -36,6 +39,16 @@
 //   - every goal signal id resolves to a signals[] entry;
 //   - no task backlog key (a charter is not a task list);
 //   - ids are unique (features, goals and signals each);
+//   - unknown-key: a top-level key outside the list above is reported, with a
+//     "did you mean" hint when within edit distance 2 (a misspelled "watch"
+//     would otherwise be silently ignored); backlog keys keep backlog-key;
+//   - watch-repo: each watch repo is a non-empty owner/name (no spaces or
+//     newlines);
+//   - watch-paths: each watch entry has at least one path, none empty, none
+//     absolute, none containing "..", none containing a newline ("**" is
+//     allowed);
+//   - watch-duplicate: a repo appears once in watch;
+//     (a watch repo need not be listed in repos[]; a PO may watch other repos);
 //
 // Rulings (Eric): no separate area-scoping field beyond the match rules; judgment
 // over timers.
