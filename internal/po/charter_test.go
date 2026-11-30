@@ -154,3 +154,102 @@ func TestSignalAndAreaRules(t *testing.T) {
 		}
 	}
 }
+
+func fixture(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile("testdata/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestWatchValid(t *testing.T) {
+	c, v := CheckCharter([]byte(fixture(t, "watch-valid-whole-repo.md")))
+	if len(v) != 0 || len(c.Watch) != 1 || c.Watch[0].Repo != "mgt-insurance/midgard" || len(c.Watch[0].Paths) != 1 || c.Watch[0].Paths[0] != "**" {
+		t.Fatalf("whole repo: %+v %+v", c, v)
+	}
+	c, v = CheckCharter([]byte(fixture(t, "watch-valid-globs.md")))
+	if len(v) != 0 || len(c.Watch) != 2 || len(c.Watch[0].Paths) != 2 || c.Watch[0].Paths[1] != "packages/*/src/**" || c.Watch[1].Paths[0] != "**" {
+		t.Fatalf("globs: %+v %+v", c, v)
+	}
+	if c, v := CheckCharter([]byte(sample(t))); len(v) != 0 || len(c.Watch) != 0 {
+		t.Fatalf("no watch key must stay valid: %+v", v)
+	}
+}
+
+func TestWatchViolations(t *testing.T) {
+	for file, want := range map[string]string{
+		"watch-empty-paths.md":     RuleWatchPaths,
+		"watch-bad-repo.md":        RuleWatchRepo,
+		"watch-duplicate.md":       RuleWatchDuplicate,
+		"watch-misspelled-key.md":  RuleUnknownKey,
+		"watch-malformed-entry.md": RuleParse,
+	} {
+		if got := rules(checkWithTimeout(t, fixture(t, file))); got != want {
+			t.Errorf("%s: rules=%q want %q", file, got, want)
+		}
+	}
+	_, v := CheckCharter([]byte(fixture(t, "watch-misspelled-key.md")))
+	if len(v) != 1 || !strings.Contains(v[0].Msg, `did you mean "watch"`) {
+		t.Errorf("want did-you-mean hint, got %+v", v)
+	}
+}
+
+func TestWatchPathAndRepoRules(t *testing.T) {
+	good := fixture(t, "watch-valid-whole-repo.md")
+	for name, c := range map[string][3]string{
+		"absolute":     {`paths: ["**"]`, `paths: ["/etc/**"]`, RuleWatchPaths},
+		"dotdot":       {`paths: ["**"]`, `paths: ["a/../b"]`, RuleWatchPaths},
+		"newline":      {`paths: ["**"]`, `paths: ["a\nb"]`, RuleWatchPaths},
+		"blank path":   {`paths: ["**"]`, `paths: [" "]`, RuleWatchPaths},
+		"no slash":     {"repo: mgt-insurance/midgard\n    paths", "repo: midgard\n    paths", RuleWatchRepo},
+		"newline repo": {"repo: mgt-insurance/midgard\n    paths", "repo: \"mgt-insurance/mid\\ngard\"\n    paths", RuleWatchRepo},
+		"unlisted":     {"repo: mgt-insurance/midgard\n    paths", "repo: other/repo\n    paths", RuleWatchRepoUnlisted},
+	} {
+		src := strings.Replace(good, c[0], c[1], 1)
+		if src == good {
+			t.Fatalf("%s: replacement did not apply", name)
+		}
+		if got := rules(checkWithTimeout(t, src)); got != c[2] {
+			t.Errorf("%s: rules=%q want %q", name, got, c[2])
+		}
+	}
+	// Unlisted is not checked when repos: is absent.
+	noRepos := strings.Replace(strings.Replace(good, "repos: [mgt-insurance/midgard, mgt-insurance/dispatcher]\n", "", 1), "mgt-insurance/midgard\n    paths", "x/y\n    paths", 1)
+	if v := checkWithTimeout(t, noRepos); len(v) != 0 {
+		t.Errorf("no repos: %+v", v)
+	}
+}
+
+func TestUnknownKey(t *testing.T) {
+	for key, hint := range map[string]string{"watches": "watch", "wach": "watch", "Mission": "mission", "gols": "goals", "zzzzzz": ""} {
+		src := strings.Replace(sample(t), "reach:", key+": x\nreach:", 1)
+		_, v := CheckCharter([]byte(src))
+		if len(v) != 1 || v[0].Rule != RuleUnknownKey {
+			t.Fatalf("%s: %+v", key, v)
+		}
+		if hint != "" && !strings.Contains(v[0].Msg, `did you mean "`+hint+`"`) {
+			t.Errorf("%s: no hint %q in %q", key, hint, v[0].Msg)
+		}
+		if hint == "" && strings.Contains(v[0].Msg, "did you mean") {
+			t.Errorf("%s: unexpected hint %q", key, v[0].Msg)
+		}
+	}
+}
+
+func TestWatchMalformedShapesAndHangsStillErrorFast(t *testing.T) {
+	for name, w := range map[string]string{
+		"scalar":      "watch: oops\n",
+		"map":         "watch:\n  repo: a/b\n",
+		"bad key":     "watch:\n  - repo: a/b\n    path: [\"**\"]\n",
+		"paths nest":  "watch:\n  - repo: a/b\n    paths: [[x]]\n",
+		"flow hang":   "watch: [a, }]\n",
+		"flow hang 2": "watch:\n  - repo: a/b\n    paths: [: ]\n",
+	} {
+		v := checkWithTimeout(t, "---\narea: x\n"+w+"---\n")
+		if len(v) != 1 || v[0].Rule != RuleParse {
+			t.Errorf("%s: want one parse violation, got %+v", name, v)
+		}
+	}
+}
