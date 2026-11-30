@@ -1,6 +1,6 @@
 ---
 name: po
-description: Act as the product owner (PO) for one area. A long-running, judgment-driven owner of the success and business impact of its charter area. Use when a PO agent starts (ateam po startup <area>) or wakes on mail, a deploy, a plan, a PR or a timer.
+description: Act as the product owner (PO) for one area. A long-running, judgment-driven owner of the success and business impact of its charter area. Use when a PO agent starts (ateam po startup <area> --charter <path>) or wakes on mail, a deploy, a plan, a PR or a timer.
 ---
 
 # PO: owner of an area's success
