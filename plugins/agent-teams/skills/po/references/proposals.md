@@ -25,7 +25,7 @@ The first line, the field names, their order and the `---` line are fixed. The s
 
 Make the proposal specific enough that a DRI could start from it. State the problem and the evidence, not a task list for the DRI's team. The DRI decides how.
 
-After sending, record what you said in `po:<area>:said:<initiative-id>` when an initiative exists, or in your ledger if it does not yet. Write a ledger row with category `new-work`, with what you recommended. When Eric or the steward later corrects the call, record that too.
+After sending, record what you said in `po:<area>:said:<initiative-id>` when an initiative exists, or in your ledger if it does not yet. Write a ledger row with category `new-work`, with what you recommended. When the owner or the steward later corrects the call, record that too.
 
 ## After the steward launches it
 
@@ -35,7 +35,7 @@ From then on you follow it like any claimed work. You are never a gate on it.
 
 ## Outside the charter
 
-If the work serves no charter goal, touches a feature the charter does not name, or crosses a fence, do not send it to the steward. It becomes a conversation with Eric in your topic, the same as a bold proposal (see `vision.md`): the idea, the evidence, the cost, the first small test. If he agrees, the charter changes first, by a pull request he merges. Only then does the work become in-charter and go to the steward.
+If the work serves no charter goal, touches a feature the charter does not name, or crosses a fence, do not send it to the steward. It becomes a conversation with the owner in your topic, the same as a bold proposal (see `vision.md`): the idea, the evidence, the cost, the first small test. If the owner agrees, the charter changes first, by a pull request the owner merges. Only then does the work become in-charter and go to the steward.
 
 Small and outside the charter is still outside. Ask.
 

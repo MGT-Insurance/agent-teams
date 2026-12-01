@@ -303,10 +303,7 @@ func (c *dispatchKong) runCloud(ctx *cli.Context, repoRoot, base, slug string) e
 	}
 	setup(&cli.Context{Home: settings.home, BD: cloud, Stdout: ctx.Stdout, Stderr: ctx.Stderr}, false)
 
-	shortTitle := c.Problem
-	if len(shortTitle) > 72 {
-		shortTitle = shortTitle[:72]
-	}
+	shortTitle := c.initiativeTitle()
 	tmp, err := os.CreateTemp("", "ateam-dispatch-*.txt")
 	if err != nil {
 		return fmt.Errorf("dispatch: create temp file: %w", err)
@@ -405,6 +402,16 @@ func (c *dispatchKong) handlePostCreate(ctx *cli.Context, cloud cli.BDRunner, se
 		return fmt.Errorf("dispatch: %s%s; also failed to close initiative %s (close it manually): %v; %s", reason, runBeadNote, initID, closeErr, advice)
 	}
 	return fmt.Errorf("dispatch: %s%s; %s", reason, runBeadNote, advice)
+}
+
+// initiativeTitle is the initiative title, which the local Telegram topic name
+// is cut from: --title when given, else --problem. Both are cut to 72 bytes on
+// a rune boundary.
+func (c *dispatchKong) initiativeTitle() string {
+	if t := strings.TrimSpace(c.Title); t != "" {
+		return cutTitle(t, 72)
+	}
+	return cutTitle(c.Problem, 72)
 }
 
 // kebabSlugPattern is the shape of a --slug accepted in register-only mode.
@@ -543,7 +550,7 @@ func (c *dispatchKong) runCloudRegisterOnly(ctx *cli.Context) error {
 		return cli.Usagef("dispatch: %v", err)
 	}
 
-	shortTitle := cutTitle(c.Problem, 72)
+	shortTitle := c.initiativeTitle()
 	tmp, err := os.CreateTemp("", "ateam-dispatch-*.txt")
 	if err != nil {
 		return fmt.Errorf("dispatch: create temp file: %w", err)

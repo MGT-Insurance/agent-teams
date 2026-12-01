@@ -3,6 +3,7 @@ package po
 import (
 	"fmt"
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -25,7 +26,18 @@ const (
 	RuleSignalSource = "signal-source"
 	RuleTargetOp     = "target-op"
 	RuleTargetValue  = "target-value"
+
+	RuleUnknownKey     = "unknown-key"
+	RuleWatchRepo      = "watch-repo"
+	RuleWatchPaths     = "watch-paths"
+	RuleWatchDuplicate = "watch-duplicate"
 )
+
+// knownKeys are the top-level front matter keys a charter may use.
+var knownKeys = []string{"area", "mission", "repos", "features", "goals", "signals", "fences", "reach", "watch"}
+
+// watchRepoRE is a GitHub owner/name: no spaces, newlines or extra slashes.
+var watchRepoRE = regexp.MustCompile(`^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$`)
 
 // backlogKeys are top-level front matter keys that make a charter a task
 // list, which it must not be.
@@ -85,6 +97,24 @@ func Validate(c *Charter, topKeys []string) []Violation {
 			add(RuleBacklogKey, "front matter key %q is a task backlog; a charter is not a task list", k)
 		}
 	}
+	for _, k := range topKeys {
+		if backlogKeys[strings.ToLower(k)] {
+			continue // already reported as backlog-key
+		}
+		known := false
+		for _, kk := range knownKeys {
+			known = known || k == kk
+		}
+		if known {
+			continue
+		}
+		if near := nearestKey(k); near != "" {
+			add(RuleUnknownKey, "front matter key %q is not a charter key; did you mean %q?", k, near)
+		} else {
+			add(RuleUnknownKey, "front matter key %q is not a charter key; want one of %s", k, strings.Join(knownKeys, ", "))
+		}
+	}
+	validateWatch(c, add)
 	dup := func(kind string, ids []string) {
 		seen := map[string]bool{}
 		for i, id := range ids {
@@ -134,6 +164,80 @@ func Validate(c *Charter, topKeys []string) []Violation {
 		}
 	}
 	return v
+}
+
+// nearestKey returns the known key within edit distance 2 of k (case
+// folded), preferring the closest, or "".
+func nearestKey(k string) string {
+	best, bd := "", 3
+	for _, kk := range knownKeys {
+		if d := editDistance(strings.ToLower(k), kk); d < bd {
+			best, bd = kk, d
+		}
+	}
+	return best
+}
+
+func editDistance(a, b string) int {
+	prev := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur := make([]int, len(b)+1)
+		cur[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev = cur
+	}
+	return prev[len(b)]
+}
+
+// validateWatch applies the watch-* rules. A watch repo need not appear in
+// repos: a PO may opt in to PR notices for repos outside its own area.
+func validateWatch(c *Charter, add func(rule, f string, a ...any)) {
+	seen := map[string]bool{}
+	for i, w := range c.Watch {
+		validRepo := watchRepoRE.MatchString(w.Repo)
+		if !validRepo {
+			add(RuleWatchRepo, "watch #%d repo %q: want a GitHub owner/name with no spaces or newlines", i+1, w.Repo)
+		} else {
+			key := strings.ToLower(w.Repo)
+			if seen[key] {
+				add(RuleWatchDuplicate, "watch repo %q is listed more than once", w.Repo)
+			}
+			seen[key] = true
+		}
+		for _, p := range w.Paths {
+			switch {
+			case strings.TrimSpace(p) == "":
+				add(RuleWatchPaths, "watch %q has an empty path", w.Repo)
+			case strings.ContainsAny(p, "\n\r"):
+				add(RuleWatchPaths, "watch %q path %q must not contain a newline", w.Repo, p)
+			case strings.HasPrefix(p, "/") || strings.HasPrefix(p, "\\"):
+				add(RuleWatchPaths, "watch %q path %q must be relative, not absolute", w.Repo, p)
+			case hasDotDot(p):
+				add(RuleWatchPaths, "watch %q path %q must not contain ..", w.Repo, p)
+			}
+		}
+		if len(w.Paths) == 0 {
+			add(RuleWatchPaths, "watch %q has no paths; give at least one path glob (** for the whole repo)", w.Repo)
+		}
+	}
+}
+
+func hasDotDot(p string) bool {
+	for _, seg := range strings.Split(strings.ReplaceAll(p, "\\", "/"), "/") {
+		if seg == ".." {
+			return true
+		}
+	}
+	return false
 }
 
 // Summary is a one-line description of a valid charter.
@@ -245,6 +349,14 @@ func decodeCharter(m *ymap) (*Charter, error) {
 				return nil, fmt.Errorf("reach.summary %q is not a boolean", sv)
 			}
 		}
+	}
+	for _, e := range m.maps("watch", &err) {
+		for _, k := range e.keys {
+			if k != "repo" && k != "paths" && err == nil {
+				err = fmt.Errorf("watch entries allow only repo and paths, got %q", k)
+			}
+		}
+		c.Watch = append(c.Watch, WatchEntry{Repo: str(e, "repo"), Paths: list(e, "paths")})
 	}
 	if err != nil {
 		return nil, err

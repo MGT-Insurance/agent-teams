@@ -15,7 +15,7 @@ func RegisterPoKong(p *cli.Parser) {
 type poCmd struct {
 	Charter poCharterCmd  `cmd:"" name:"charter" help:"PO charter tooling."`
 	State   poStateCmd    `cmd:"" name:"state" help:"Per-PO state in the hosted store."`
-	Startup poStartupKong `cmd:"" name:"startup" help:"Print the PO's startup text: charter, view, claims, ledger stats, learnings."`
+	Startup poStartupKong `cmd:"" name:"startup" help:"Print the PO's startup text: charter, view, persona, open commitments, claims, ledger stats, learnings."`
 }
 
 type poCharterCmd struct {
@@ -61,10 +61,10 @@ type poStateListKong struct {
 
 func (c *poStateListKong) Run(ctx *cli.Context) error { return poStateListRun(ctx, c) }
 
-// poStartupKong is `ateam po startup <area> [--charter F]`.
+// poStartupKong is `ateam po startup <area> --charter F`.
 type poStartupKong struct {
 	Area    string `arg:"" name:"area" help:"PO area (kebab-case)."`
-	Charter string `name:"charter" help:"Charter file path (default users/eric.lloyd/po-charters/<area>.md)."`
+	Charter string `name:"charter" required:"" help:"Charter file path (required; the instance's charter file)."`
 }
 
 func (c *poStartupKong) Run(ctx *cli.Context) error { return poStartupRun(ctx, c) }

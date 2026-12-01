@@ -161,6 +161,7 @@ type dispatchKong struct {
 	Repo         string `name:"repo"          help:"Target directory to resolve repo from (default: cwd)."`
 	BaseBranch   string `name:"base-branch"   help:"Override base branch (default: detected)."`
 	Slug         string `name:"slug"          help:"Kebab-case slug (default: derived from --problem)."`
+	Title        string `name:"title"         help:"Short initiative name: a plain noun phrase of at most 40 characters, no ids, e.g. \"PO agents: Dispatcher side\". It becomes the initiative title and the topic name; the full --problem stays in the description. Default: --problem cut to 72 bytes."`
 	BodyFile     string `name:"body-file"     help:"Path to file whose content is appended to the initiative body after schema lines."`
 	IDOnly       bool   `name:"id-only"       help:"Print only the initiative id."`
 	NoLaunch     bool   `name:"no-launch"     help:"Create worktree and register, but do not launch a background agent session."`
@@ -283,6 +284,11 @@ func (c *dispatchKong) Validate() error {
 		}
 	} else if c.RepoURL != "" {
 		return cli.Usagef("--repo-url requires --register-only")
+	}
+	if c.Title != "" {
+		if strings.TrimSpace(c.Title) == "" || strings.ContainsAny(c.Title, "\r\n") {
+			return cli.Usagef("--title must be a single non-blank line")
+		}
 	}
 	if c.Linear != "" && c.Origin == "" {
 		return cli.Usagef("--linear is only valid with --origin, --requester, and --request")
@@ -423,10 +429,7 @@ func (c *dispatchKong) Run(ctx *cli.Context) error {
 
 	// 8. Register the initiative via bd.
 	team := gitutil.Slugify(filepath.Base(repoRoot)) + "-" + resolvedSlug
-	shortTitle := c.Problem
-	if len(shortTitle) > 72 {
-		shortTitle = shortTitle[:72]
-	}
+	shortTitle := c.initiativeTitle()
 
 	fields := initiative.Fields{
 		Problem:  c.Problem,
