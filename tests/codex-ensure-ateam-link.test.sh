@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Scratch-HOME regression tests for the Codex ensure-ateam-link hook.
 #
-# The Codex contract (agent-teams-nly7.1) is create-only: an occupied ateam
-# pathname belongs to the user, regardless of node type or symlink health.
-# This harness intentionally does not share the Claude hook's self-healing
-# fixtures because the two runtimes have different contracts.
+# The Codex contract (agent-teams-nly7.1): an occupied ateam pathname belongs
+# to the user, regardless of node type or symlink health, EXCEPT a symlink that
+# resolves into another agent-teams-codex install (agent-teams-2czv.7.2), which
+# is refreshed forward-only when this plugin root is a Codex cache install.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -220,5 +220,78 @@ chmod 0644 "$NON_EXECUTABLE_TARGET"
 NON_EXECUTABLE_MESSAGE="agent-teams: bundled ateam wrapper is missing or not executable: $NON_EXECUTABLE_TARGET"
 assert_wrapper_failure "non-executable target" "$NON_EXECUTABLE_MESSAGE"
 printf 'PASS non-executable target (failure reported and nothing created)\n'
+
+# --- agent-teams-2czv.7.2: relink a stale link into another Codex install ---
+# Installs live at $CODEX_HOME/plugins/cache/<mkt>/agent-teams-codex/<ver>.
+mk_install() {
+  local root="$1" label="$2" ver="$3"
+  make_target "$root" "$label"
+  printf '%s\n' "$ver" >"$root/bin/ateam.version"
+}
+
+relink_case() {
+  case_paths "$1"
+  CODEX_HOME="$CASE_ROOT/codex"
+  CACHE="$CODEX_HOME/plugins/cache/mkt/agent-teams-codex"
+  CASE_PLUGIN="$CACHE/0.2.0"
+  OLD="$CACHE/0.1.0"
+  assert_scratch_path "$CASE_PLUGIN"
+  mkdir -p "$(dirname "$CASE_LINK")"
+}
+
+run_relink_hook() {
+  HOME="$CASE_HOME" CODEX_HOME="$CODEX_HOME" PLUGIN_ROOT="$CASE_PLUGIN" "$SCRIPT" \
+    >"$CASE_ROOT/hook.stdout" 2>"$CASE_ROOT/hook.stderr" || fail "$1: hook failed"
+}
+
+relink_case "stale-older-relinked"
+mk_install "$CASE_PLUGIN" NEW 0.2.0
+mk_install "$OLD" OLD 0.1.0
+ln -s "$OLD/bin/ateam" "$CASE_LINK"
+run_relink_hook "stale older"
+[ "$(readlink "$CASE_LINK")" = "$CASE_PLUGIN/bin/ateam" ] || fail "stale older: link not repointed ($(readlink "$CASE_LINK"))"
+printf 'PASS stale older install target relinked\n'
+
+relink_case "newer-kept"
+mk_install "$CASE_PLUGIN" OLDER 0.2.0
+NEWER="$CACHE/0.10.0"
+mk_install "$NEWER" NEWER 0.10.0
+ln -s "$NEWER/bin/ateam" "$CASE_LINK"
+run_relink_hook "newer kept"
+[ "$(readlink "$CASE_LINK")" = "$NEWER/bin/ateam" ] || fail "newer kept: link was moved backwards"
+printf 'PASS strictly newer install target kept (numeric compare 0.10.0 > 0.2.0)\n'
+
+relink_case "nonsymlink-kept"
+mk_install "$CASE_PLUGIN" NEW 0.2.0
+printf 'hand-placed\n' >"$CASE_LINK"
+run_relink_hook "non-symlink"
+[ ! -L "$CASE_LINK" ] && [ "$(cat "$CASE_LINK")" = "hand-placed" ] || fail "non-symlink: clobbered"
+printf 'PASS non-symlink kept\n'
+
+relink_case "dangling-codex-relinked"
+mk_install "$CASE_PLUGIN" NEW 0.2.0
+ln -s "$OLD/bin/ateam" "$CASE_LINK"   # pruned install: target dir does not exist
+[ ! -e "$CASE_LINK" ] || fail "dangling codex: fixture not dangling"
+run_relink_hook "dangling codex"
+[ "$(readlink "$CASE_LINK")" = "$CASE_PLUGIN/bin/ateam" ] || fail "dangling codex: not relinked"
+printf 'PASS dangling link into a pruned Codex install relinked\n'
+
+relink_case "non-cache-root-declined"
+CASE_PLUGIN="$CASE_ROOT/checkout/agent-teams-codex"
+mk_install "$CASE_PLUGIN" CHK 0.2.0
+mk_install "$OLD" OLD 0.1.0
+ln -s "$OLD/bin/ateam" "$CASE_LINK"
+run_relink_hook "non-cache root"
+[ "$(readlink "$CASE_LINK")" = "$OLD/bin/ateam" ] || fail "non-cache root: checkout hijacked the link"
+printf 'PASS non-installed (checkout) root does not repoint the link\n'
+
+relink_case "dev-checkout-link-kept"
+mk_install "$CASE_PLUGIN" NEW 0.2.0
+DEV="$CASE_ROOT/dev/plugins/agent-teams-codex"
+mk_install "$DEV" DEV 0.1.0
+ln -s "$DEV/bin/ateam" "$CASE_LINK"
+run_relink_hook "dev checkout link"
+[ "$(readlink "$CASE_LINK")" = "$DEV/bin/ateam" ] || fail "dev checkout link: taken over"
+printf 'PASS link to a dev checkout is never touched\n'
 
 printf 'PASS all Codex ensure-ateam-link scratch regressions\n'
