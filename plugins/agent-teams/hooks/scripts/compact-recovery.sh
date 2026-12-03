@@ -53,8 +53,33 @@ export HOOK_INITIATIVE
 
 hook_log_note "note" "initiative-resolved id=${match_id}"
 
+# ── Local product owner (PO) branch (agent-teams-1tzh.5, doc.go section 9) ───
+# A PO initiative carries "po-area:" and "charter:" field lines. Opt-in only:
+# an initiative without both falls through to the unchanged DRI block below.
+# list-json may emit a field as a scalar or a one-element list; take the first.
+po_area=""; po_charter=""
+po_fields=$("$ATEAM" list-json 2>/dev/null | jq -r --arg id "$match_id" \
+  '.[] | select(.id==$id) | .fields | [(."po-area" // empty), (.charter // empty)]
+   | map(if type=="array" then .[0] else . end) | select(length==2) | .[]' 2>/dev/null || true)
+if [ -n "$po_fields" ]; then
+  po_area=$(printf '%s\n' "$po_fields" | sed -n 1p)
+  po_charter=$(printf '%s\n' "$po_fields" | sed -n 2p)
+fi
+
 echo "## agent-teams: initiative context (post-compaction recovery)"
 "$ATEAM" show "$match_id" 2>/dev/null || true
+if [ -n "$po_area" ] && [ -n "$po_charter" ]; then
+  cat <<EOF
+
+This session is the product owner (PO) for area ${po_area}, governed by the po skill.
+Compaction may have DROPPED that skill from your context. Before any other
+action, call the Skill tool with skill "agent-teams:po" (arguments:
+${po_area} --charter ${po_charter}). Then run
+\`ateam po startup ${po_area} --charter ${po_charter}\` and \`ateam mail inbox\`.
+EOF
+  HOOK_EXIT_REASON="ok-po"
+  exit 0
+fi
 cat <<'EOF'
 
 This session is the DRI for the initiative above, governed by the /dri skill.
