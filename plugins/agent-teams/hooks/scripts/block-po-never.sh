@@ -8,9 +8,9 @@
 # every non-PO session (every DRI, cloud runs included) is untouched. Fails
 # open on any doubt (no jq, unparseable payload, odd session id).
 #
-# Known limit: matching is by command position, not a shell parse, so a
-# double-quoted --body containing "; git push" still denies (the quotes may hide
-# a live $(...)); plain mentions inside a body are allowed.
+# Known limit: matching is by command position, not a shell parse, and
+# collapse() only unwraps space-free quotes, so a double-quoted --body
+# containing "; git push" is ALLOWED; plain mentions inside a body are allowed.
 set -uo pipefail
 
 ATH="${AGENT_TEAMS_HOME:-${HOME:-}/.agent-teams}"
