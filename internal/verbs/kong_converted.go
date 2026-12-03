@@ -147,15 +147,20 @@ func (c *costKong) Run(ctx *cli.Context) error {
 	projectsDir := home + "/.claude/projects"
 
 	worktree := ""
+	var since time.Time
 	if ctx.BD != nil {
 		if iss, err := bd.ShowIssue(ctx.BD, c.ID); err == nil {
 			worktree = initiative.Of(iss).Worktree
+			since, _ = cost.ParseCreatedAt(iss.CreatedAt)
 		}
 	}
 	cwd, _ := os.Getwd()
-	report, err := cost.AttributeWithFallback(c.ID, jobsDir, projectsDir, cwd, worktree)
+	report, err := cost.AttributeWithFallback(c.ID, jobsDir, projectsDir, cwd, worktree, since)
 	if err != nil {
 		return fmt.Errorf("ateam cost: %w", err)
+	}
+	if report.DRISessions == 0 && worktree == "" {
+		fmt.Fprintln(ctx.Stderr, "hint: no DRI sessions found and the initiative's worktree could not be read from its bead, so the ~/.claude/projects fallback was not tried")
 	}
 
 	if c.JSON {
@@ -914,7 +919,7 @@ func (c *closeKong) Run(ctx *cli.Context) error {
 		reason = string(data)
 	}
 	if c.WithCost {
-		if suffix := closeCostSuffix(c.ID, initiative.Of(issue).Worktree); suffix != "" {
+		if suffix := closeCostSuffix(c.ID, initiative.Of(issue).Worktree, issue.CreatedAt); suffix != "" {
 			if reason == "" {
 				suffix = strings.TrimPrefix(suffix, " · ")
 			}

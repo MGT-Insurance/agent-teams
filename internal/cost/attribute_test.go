@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // ---- SlugifyCWD tests -------------------------------------------------------
@@ -525,7 +526,7 @@ func TestAttributeWithFallback_ProjectsOnlyWithSubagents(t *testing.T) {
 	fbWrite(t, filepath.Join(proj, "s2.jsonl"), "m2", 20)
 	fbWrite(t, filepath.Join(proj, "s1", "subagents", "agent-a.jsonl"), "m3", 100)
 	fbWrite(t, filepath.Join(proj, "s1", "subagents", "agent-b.jsonl"), "m3", 100) // dup id
-	r, err := AttributeWithFallback("at-x", filepath.Join(home, "jobs"), filepath.Join(home, "projects"), cwd, cwd)
+	r, err := AttributeWithFallback("at-x", filepath.Join(home, "jobs"), filepath.Join(home, "projects"), cwd, cwd, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -547,7 +548,7 @@ func TestAttributeWithFallback_JobsPathPreferred(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(home, "jobs", "j1", "state.json"), []byte(state), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	r, err := AttributeWithFallback("at-x", filepath.Join(home, "jobs"), filepath.Join(home, "projects"), cwd, cwd)
+	r, err := AttributeWithFallback("at-x", filepath.Join(home, "jobs"), filepath.Join(home, "projects"), cwd, cwd, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -562,14 +563,59 @@ func TestAttributeWithFallback_GuardAndNoData(t *testing.T) {
 	proj := filepath.Join(home, "projects", SlugifyCWD(cwd))
 	fbWrite(t, filepath.Join(proj, "s1.jsonl"), "m1", 10)
 	for name, wt := range map[string]string{"mismatch": filepath.Join(home, "elsewhere"), "empty": ""} {
-		r, err := AttributeWithFallback("at-x", filepath.Join(home, "jobs"), filepath.Join(home, "projects"), cwd, wt)
+		r, err := AttributeWithFallback("at-x", filepath.Join(home, "jobs"), filepath.Join(home, "projects"), cwd, wt, time.Time{})
 		if err != nil || r.DRISessions != 0 || len(r.ByModel) != 0 {
 			t.Errorf("%s: got %+v err=%v, want zero report", name, r, err)
 		}
 	}
 	empty := t.TempDir()
-	r, err := AttributeWithFallback("at-x", filepath.Join(empty, "jobs"), filepath.Join(empty, "projects"), cwd, cwd)
+	r, err := AttributeWithFallback("at-x", filepath.Join(empty, "jobs"), filepath.Join(empty, "projects"), cwd, cwd, time.Time{})
 	if err != nil || r.DRISessions != 0 || len(r.ByModel) != 0 {
 		t.Errorf("no data: got %+v err=%v", r, err)
+	}
+}
+
+func TestAttributeWithFallback_SinceBound(t *testing.T) {
+	home := t.TempDir()
+	cwd := filepath.Join(home, "wt")
+	proj := filepath.Join(home, "projects", SlugifyCWD(cwd))
+	fbWrite(t, filepath.Join(proj, "old.jsonl"), "m1", 1000)
+	fbWrite(t, filepath.Join(proj, "new.jsonl"), "m2", 10)
+	fbWrite(t, filepath.Join(proj, "new", "subagents", "agent-a.jsonl"), "m3", 5)
+	since := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(filepath.Join(proj, "old.jsonl"), since.Add(-time.Hour), since.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	jobs, projs := filepath.Join(home, "jobs"), filepath.Join(home, "projects")
+	r, err := AttributeWithFallback("at-x", jobs, projs, cwd, cwd, since)
+	if err != nil || r.DRISessions != 1 || fbTotal(r) != 15 {
+		t.Errorf("bounded: sessions=%d total=%d err=%v, want 1 / 15", r.DRISessions, fbTotal(r), err)
+	}
+	r, _ = AttributeWithFallback("at-x", jobs, projs, cwd, cwd, time.Time{})
+	if r.DRISessions != 2 || fbTotal(r) != 1015 {
+		t.Errorf("zero bound: sessions=%d total=%d, want 2 / 1015", r.DRISessions, fbTotal(r))
+	}
+	r, _ = AttributeWithFallback("at-x", jobs, projs, cwd, filepath.Join(home, "elsewhere"), since)
+	if r.DRISessions != 0 {
+		t.Errorf("mismatch should stay excluded, got %d", r.DRISessions)
+	}
+}
+
+func TestAttributeWithFallback_FirstRecordTimestamp(t *testing.T) {
+	home := t.TempDir()
+	cwd := filepath.Join(home, "wt")
+	proj := filepath.Join(home, "projects", SlugifyCWD(cwd))
+	if err := os.MkdirAll(proj, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	since := time.Now().Add(-time.Hour)
+	// fresh mtime but first record predates the initiative (resumed old session)
+	line := `{"type":"user","timestamp":"` + since.Add(-48*time.Hour).UTC().Format(time.RFC3339Nano) + `"}` + "\n" + fmt.Sprintf(fbRec, "m1", 500)
+	if err := os.WriteFile(filepath.Join(proj, "resumed.jsonl"), []byte(line), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r, _ := AttributeWithFallback("at-x", filepath.Join(home, "jobs"), filepath.Join(home, "projects"), cwd, cwd, since)
+	if r.DRISessions != 0 {
+		t.Errorf("resumed old session counted: %d", r.DRISessions)
 	}
 }

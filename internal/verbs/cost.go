@@ -164,13 +164,14 @@ func renderTable(ctx *cli.Context, r cost.Report) error {
 // estimated: no home dir, no discoverable DRI sessions (a cloud VM may not
 // write ~/.claude/jobs state.json), an attribution error, or a zero priced
 // total. Close must never fail or print noise because of the estimate.
-func closeCostSuffix(initiativeID, worktree string) string {
+func closeCostSuffix(initiativeID, worktree, createdAt string) string {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return ""
 	}
 	cwd, _ := os.Getwd()
-	report, err := cost.AttributeWithFallback(initiativeID, home+"/.claude/jobs", home+"/.claude/projects", cwd, worktree)
+	since, _ := cost.ParseCreatedAt(createdAt)
+	report, err := cost.AttributeWithFallback(initiativeID, home+"/.claude/jobs", home+"/.claude/projects", cwd, worktree, since)
 	if err != nil || len(report.ByModel) == 0 {
 		return ""
 	}
