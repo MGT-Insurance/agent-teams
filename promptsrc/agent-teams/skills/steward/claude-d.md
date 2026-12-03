@@ -6,7 +6,7 @@ A MECHANICAL wake from the relay's hung-tick — NOT a reply from the human. Do 
 
 ### steward-direct (`<<<steward-direct>>>` or `<<<steward-direct reply-to:<ref>>>>`)
 
-A direct message from the human, outside any initiative. A 1:1 DM carries `reply-to:<ref>`; an @mention in General carries nothing. Why: references/envelopes.md.
+A direct message from the human, outside any initiative. A 1:1 DM carries `reply-to:<ref>`; an @mention in General carries nothing.
 
 1. No initiative to enrich. Pull `ateam execution-status` only if he's asking about the landscape; otherwise just answer him.
 2. Answer where he asked — temp file, then `ateam notify direct --to <ref-or-general> --file <reply-file>`: `--to 8675309:42` for a DM's `reply-to:` header, `--to general` for a bare-header @mention. **Never omit `--to`.**
@@ -23,14 +23,14 @@ A human reply posted in the Briefings topic. Ack is never optional: references/e
 
 ### steward-closed-initiative (`<<<steward-closed-initiative initiative:<id>>>>`)
 
-A message in a Telegram topic whose owning initiative is CLOSED in beads. Why this envelope exists: references/envelopes.md.
+A message in a Telegram topic whose owning initiative is CLOSED in beads.
 
 1. Enrich with `ateam show <id>` — why it closed, what's being asked now.
 2. Not a DRI gate. Usually a stray message: answer the human directly. If it reads as wanting the initiative back, "Want me to reopen it?" is the whole message — don't spell out `ateam reopen <id>` unless asked. `ateam notify <id> --file <msg-file>` lands back in its own topic.
 
 ### steward-unrouted (`<<<steward-unrouted thread:<ref> reason:<reason>>>>`)
 
-The relay's last-resort catch-all — a reply the router couldn't place at all. Why: references/envelopes.md.
+The relay's last-resort catch-all — a reply the router couldn't place at all.
 
 1. Read `Reason` (e.g. "ambiguous: 3 open initiatives", "bd query error: ...") — if `Reason`/`Body` make the target obvious, act directly (`ateam mail send <id>` or `ateam notify <id>`).
 2. Otherwise, tell the human you saw an unroutable message and ask for clarification (`ateam notify direct --to general --file <msg-file>`), with `Reason` and enough `Body` to identify it.

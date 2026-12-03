@@ -3,6 +3,9 @@
    > steward: note (not Eric's words): plan gate <ref> arrived without a plan-page URL. Publish the plan page and raise the gate again with the URL as the first line of --context-file. This does not answer the gate.
 
    The re-raised gate arrives as an ordinary steward-gate, URL included.
+4b. **Review gate with an open Canary finding.** For a `kind:review` gate on a repo Canary reviews, read Canary's PR comment once. If a ❌ or ⚠️ finding has no fix and no reply in the PR, still run steps 1-4, then send the DRI this text the same way:
+
+   > steward: note (not Eric's words): review gate <ref> has an unanswered Canary finding (<finding title>). Fix it or reply once in the PR, then raise the gate again. This does not answer the gate.
 5. **`kind:live-test-review`**: read the N attachment lines after the header (`<photo|document><TAB><path>` — frozen, never guess: references/envelopes.md / `internal/verbs/steward_seams.go`). Fan out one send per attachment, then the body — never an album/`sendMediaGroup`:
    ```bash
    ateam notify <id> --image    <photo-path>    --file <basename-file>  # per photo
