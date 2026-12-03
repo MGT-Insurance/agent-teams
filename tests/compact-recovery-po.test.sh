@@ -21,14 +21,15 @@ go build -C "$ROOT" -o "$CLAUDE_PLUGIN_ROOT/bin/ateam-${PLATFORM_OS}-${PLATFORM_
 cp "$ROOT/plugins/agent-teams/bin/ateam" "$CLAUDE_PLUGIN_ROOT/bin/ateam"
 chmod +x "$CLAUDE_PLUGIN_ROOT/bin/"*
 
-# Baseline: the hook as it exists on main (override with BASE_REF).
-BASE_REF="${BASE_REF:-main}"
-git -C "$ROOT" show "$BASE_REF:$REL" > "$T/main-hook.sh"
-chmod +x "$T/main-hook.sh"
-# The script sources lib/ relative to itself; put the baseline beside the real lib.
-cp "$T/main-hook.sh" "$(dirname "$SCRIPT")/.main-baseline.sh"
-trap 'rm -f "$(dirname "$SCRIPT")/.main-baseline.sh"; rm -rf "$T"' EXIT
-BASE="$(dirname "$SCRIPT")/.main-baseline.sh"
+# Baseline: the hook (with its lib/) as of the merge-base with origin/main, so a
+# stale local main cannot skew it. Override with BASE_REF. Extracted into this
+# test's own temp dir: nothing is ever written under plugins/.
+if [ -z "${BASE_REF:-}" ]; then
+    BASE_REF="$(git -C "$ROOT" merge-base HEAD origin/main 2>/dev/null || git -C "$ROOT" merge-base HEAD main)"
+fi
+mkdir -p "$T/base-scripts"
+git -C "$ROOT" archive "$BASE_REF" plugins/agent-teams/hooks/scripts | tar -x -C "$T/base-scripts"
+BASE="$T/base-scripts/$REL"
 
 export AGENT_TEAMS_HOME="$T/ws"
 mkdir -p "$AGENT_TEAMS_HOME" "$T/wt" "$T/po-home"
