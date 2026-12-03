@@ -2,6 +2,7 @@ package cost
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -489,4 +490,86 @@ func modelNames(r Report) []string {
 		names[i] = m.Model
 	}
 	return names
+}
+
+// ---- AttributeWithFallback tests --------------------------------------------
+
+const fbRec = `{"type":"assistant","message":{"id":"%s","role":"assistant","model":"claude-sonnet-4-6","usage":{"input_tokens":%d,"output_tokens":0}}}` + "\n"
+
+func fbWrite(t *testing.T, path, id string, in int) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(fmt.Sprintf(fbRec, id, in)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func fbTotal(r Report) int64 {
+	var n int64
+	for _, m := range r.ByModel {
+		n += m.InputTokens
+	}
+	return n
+}
+
+func TestAttributeWithFallback_ProjectsOnlyWithSubagents(t *testing.T) {
+	home := t.TempDir()
+	cwd := filepath.Join(home, "wt")
+	if err := os.MkdirAll(cwd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	proj := filepath.Join(home, "projects", SlugifyCWD(cwd))
+	fbWrite(t, filepath.Join(proj, "s1.jsonl"), "m1", 10)
+	fbWrite(t, filepath.Join(proj, "s2.jsonl"), "m2", 20)
+	fbWrite(t, filepath.Join(proj, "s1", "subagents", "agent-a.jsonl"), "m3", 100)
+	fbWrite(t, filepath.Join(proj, "s1", "subagents", "agent-b.jsonl"), "m3", 100) // dup id
+	r, err := AttributeWithFallback("at-x", filepath.Join(home, "jobs"), filepath.Join(home, "projects"), cwd, cwd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.DRISessions != 2 || fbTotal(r) != 130 {
+		t.Errorf("sessions=%d total=%d, want 2 / 130", r.DRISessions, fbTotal(r))
+	}
+}
+
+func TestAttributeWithFallback_JobsPathPreferred(t *testing.T) {
+	home := t.TempDir()
+	cwd := filepath.Join(home, "wt")
+	proj := filepath.Join(home, "projects", SlugifyCWD(cwd))
+	fbWrite(t, filepath.Join(proj, "s1.jsonl"), "m1", 10)
+	fbWrite(t, filepath.Join(proj, "other.jsonl"), "m2", 999)
+	state := fmt.Sprintf(`{"intent":"/dri at-x","sessionId":"s1","cwd":%q}`, cwd)
+	if err := os.MkdirAll(filepath.Join(home, "jobs", "j1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "jobs", "j1", "state.json"), []byte(state), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r, err := AttributeWithFallback("at-x", filepath.Join(home, "jobs"), filepath.Join(home, "projects"), cwd, cwd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.DRISessions != 1 || fbTotal(r) != 10 {
+		t.Errorf("sessions=%d total=%d, want 1 / 10", r.DRISessions, fbTotal(r))
+	}
+}
+
+func TestAttributeWithFallback_GuardAndNoData(t *testing.T) {
+	home := t.TempDir()
+	cwd := filepath.Join(home, "wt")
+	proj := filepath.Join(home, "projects", SlugifyCWD(cwd))
+	fbWrite(t, filepath.Join(proj, "s1.jsonl"), "m1", 10)
+	for name, wt := range map[string]string{"mismatch": filepath.Join(home, "elsewhere"), "empty": ""} {
+		r, err := AttributeWithFallback("at-x", filepath.Join(home, "jobs"), filepath.Join(home, "projects"), cwd, wt)
+		if err != nil || r.DRISessions != 0 || len(r.ByModel) != 0 {
+			t.Errorf("%s: got %+v err=%v, want zero report", name, r, err)
+		}
+	}
+	empty := t.TempDir()
+	r, err := AttributeWithFallback("at-x", filepath.Join(empty, "jobs"), filepath.Join(empty, "projects"), cwd, cwd)
+	if err != nil || r.DRISessions != 0 || len(r.ByModel) != 0 {
+		t.Errorf("no data: got %+v err=%v", r, err)
+	}
 }

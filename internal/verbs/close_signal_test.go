@@ -17,6 +17,7 @@ import (
 
 	"github.com/mgt-insurance/agent-teams/internal/bd"
 	"github.com/mgt-insurance/agent-teams/internal/cli"
+	"github.com/mgt-insurance/agent-teams/internal/cost"
 	"github.com/mgt-insurance/agent-teams/internal/transport"
 	"github.com/mgt-insurance/agent-teams/internal/transport/dispatcher"
 )
@@ -434,5 +435,44 @@ func TestClose_WithCost_NoSessionsLeavesReasonUnchanged(t *testing.T) {
 	got = runCloseWithCost(t, "at-cost2", "")
 	if len(got) != 2 {
 		t.Errorf("empty reason + no usage: close args = %q, want no --reason", got)
+	}
+}
+
+func TestClose_WithCost_CloudFallbackUsesProjectsWhenCwdIsWorktree(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	wt := t.TempDir()
+	proj := home + "/.claude/projects/" + cost.SlugifyCWD(wt)
+	if err := os.MkdirAll(proj+"/s1/subagents", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	rec := `{"type":"assistant","message":{"id":"m1","role":"assistant","model":"claude-sonnet-4-6","usage":{"input_tokens":1000000,"output_tokens":0}}}` + "\n"
+	sub := `{"type":"assistant","message":{"id":"m2","role":"assistant","model":"claude-sonnet-4-6","usage":{"input_tokens":0,"output_tokens":1000000}}}` + "\n"
+	if err := os.WriteFile(proj+"/s1.jsonl", []byte(rec), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(proj+"/s1/subagents/agent-a.jsonl", []byte(sub), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(wt)
+	run := func(worktree string) string {
+		nbd := &closeSignalFakeBD{issue: bd.Issue{ID: "at-cl", Title: "x", Labels: []string{"at-cl"}, Description: "worktree: " + worktree}}
+		cmd := &closeKong{
+			ID: "at-cl", Reason: "done", WithCost: true,
+			runUpdateLocalMain: func(string) (string, error) { return "", fmt.Errorf("no repo") },
+			transportFor:       func(string) (transport.Transport, error) { return nil, fmt.Errorf("none") },
+		}
+		ctx, _, _ := newCloseSignalCtx(nbd)
+		if err := cmd.Run(ctx); err != nil {
+			t.Fatal(err)
+		}
+		a := nbd.closeCalls[0]
+		return a[len(a)-1]
+	}
+	if got, want := run(wt), "--reason=done · est. cost ~$18.00 (billed figure follows)"; got != want {
+		t.Errorf("matching worktree: %q, want %q", got, want)
+	}
+	if got := run("/some/other/tree"); got != "--reason=done" {
+		t.Errorf("mismatched worktree: %q, want unchanged", got)
 	}
 }

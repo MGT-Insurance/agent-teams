@@ -263,3 +263,62 @@ func Attribute(initiativeID, jobsDir, projectsDir string) (Report, error) {
 	}
 	return report, nil
 }
+
+// sameDir reports whether a and b name the same directory, resolving symlinks
+// when possible. Empty paths never match.
+func sameDir(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	if filepath.Clean(a) == filepath.Clean(b) {
+		return true
+	}
+	ra, errA := filepath.EvalSymlinks(a)
+	rb, errB := filepath.EvalSymlinks(b)
+	return errA == nil && errB == nil && ra == rb
+}
+
+// AttributeWithFallback is Attribute plus a fallback for hosts that write no
+// ~/.claude/jobs state (cloud DRI runs). When the jobs path finds no sessions
+// it reads every top-level <sessionId>.jsonl (plus each session's subagent
+// transcripts, exactly as the jobs path does) under projectsDir/<SlugifyCWD(cwd)>.
+//
+// The fallback is guarded: it only runs when cwd is the initiative's own
+// worktree, because the project dir holds every session started in that cwd and
+// could otherwise attribute another initiative's spend. An empty worktree or a
+// mismatch yields the zero Report, same as Attribute with no sessions.
+func AttributeWithFallback(initiativeID, jobsDir, projectsDir, cwd, worktree string) (Report, error) {
+	report, err := Attribute(initiativeID, jobsDir, projectsDir)
+	if err != nil || report.DRISessions > 0 {
+		return report, err
+	}
+	if !sameDir(cwd, worktree) {
+		return report, nil
+	}
+	projectDir := filepath.Join(projectsDir, SlugifyCWD(cwd))
+	entries, err := os.ReadDir(projectDir)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return report, nil
+		}
+		return Report{InitiativeID: initiativeID}, err
+	}
+	acc := make(map[string]*TokenUsage)
+	seen := make(map[string]bool)
+	sessions := 0
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".jsonl") {
+			continue
+		}
+		sessions++
+		if err := collectTranscripts(projectDir, strings.TrimSuffix(name, ".jsonl"), acc, seen); err != nil {
+			return Report{InitiativeID: initiativeID}, err
+		}
+	}
+	report.DRISessions = sessions
+	for model, u := range acc {
+		report.ByModel = append(report.ByModel, ModelUsage{Model: model, TokenUsage: *u})
+	}
+	return report, nil
+}

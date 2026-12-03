@@ -146,7 +146,14 @@ func (c *costKong) Run(ctx *cli.Context) error {
 	jobsDir := home + "/.claude/jobs"
 	projectsDir := home + "/.claude/projects"
 
-	report, err := cost.Attribute(c.ID, jobsDir, projectsDir)
+	worktree := ""
+	if ctx.BD != nil {
+		if iss, err := bd.ShowIssue(ctx.BD, c.ID); err == nil {
+			worktree = initiative.Of(iss).Worktree
+		}
+	}
+	cwd, _ := os.Getwd()
+	report, err := cost.AttributeWithFallback(c.ID, jobsDir, projectsDir, cwd, worktree)
 	if err != nil {
 		return fmt.Errorf("ateam cost: %w", err)
 	}
@@ -907,7 +914,7 @@ func (c *closeKong) Run(ctx *cli.Context) error {
 		reason = string(data)
 	}
 	if c.WithCost {
-		if suffix := closeCostSuffix(c.ID); suffix != "" {
+		if suffix := closeCostSuffix(c.ID, initiative.Of(issue).Worktree); suffix != "" {
 			if reason == "" {
 				suffix = strings.TrimPrefix(suffix, " · ")
 			}
