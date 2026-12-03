@@ -911,6 +911,10 @@ func (c *resumeKong) Run(ctx *cli.Context) error {
 		// and dispatch-review-pr's own launch-prompt choice for the same
 		// initiative kind.
 		launchErr = c.launchRaw(ctx, dir, "/agent-teams:review-pr "+c.ID, "sonnet", "", "dri", c.ID)
+	} else if area, charter, ok := initiative.PO(issue); ok {
+		// Local PO host (internal/po/doc.go section 9 item 5): a PO-shaped
+		// initiative relaunches the po skill, role po, default model.
+		launchErr = c.launchRaw(ctx, dir, "/agent-teams:po "+area+" --charter "+charter, "", "", "po", c.ID)
 	} else {
 		launchErr = c.launch(ctx, dir, c.ID, "dri", c.ID)
 	}
