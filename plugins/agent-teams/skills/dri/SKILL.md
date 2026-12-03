@@ -99,13 +99,11 @@ ateam gate <initiative-id> --kind=live-test-review --attach <proof-path> --file 
 
 **A PR's readers have no bead DB or initiative registry — write for them.** Describe the WORK, not the ticket ("Fixes silently dropped replies", not "implements agent-teams-ully.7"). Keep every id out of prose, title, and headings — subject, possessive, or passing mention all count. Ids only where skippable: parenthetical, table cell, footnote, trailer. Worked specimens: references/pr-text.md.
 
-With live-test-review cleared (Phase 4): spawn `agent-teams:reviewer`, triage/resolve findings (fresh implementers); quality gates green INCLUDING A REAL BUILD (typecheck alone misses bundler-level errors). Push; open the PR **ready for review by default** — draft only if asked or deliberately incomplete. **Never merge autonomously**, but you MAY once the human confirms (`--squash` for a WIP-heavy branch), then `ateam clear-gate <id>` before closing (`merged: <PR URL>`); after closing, run the local-main helper (fail-soft):
+With live-test-review cleared (Phase 4): spawn `agent-teams:reviewer`, triage/resolve findings (fresh implementers); quality gates green INCLUDING A REAL BUILD (typecheck alone misses bundler-level errors). Push; open the PR **ready for review by default** — draft only if asked or deliberately incomplete. **Never merge autonomously**, but you MAY once the human confirms (`--squash` for a WIP-heavy branch). Before closing, if you have seen the feature work in production, put the one line `prod: working: <feature, in user terms>` in a file and run `ateam note <id> --file <file>`; a PO that claimed the initiative watches it from there, so skip the line if you have not seen it work. Then `ateam clear-gate <id>` before closing (`merged: <PR URL>`); after closing, run the local-main helper (fail-soft):
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-local-main.sh" "$PWD"
 ```
-
-Before closing, if you have seen the feature work in production, run `ateam note <id>` with one line: `prod: working: <feature, in user terms>`. A PO that claimed the initiative watches it from there. Skip the line if you have not seen it work.
 
 Absent confirmation: status note `delivered` with the PR link, leave the initiative **OPEN, `awaiting-merge`** — do not close — and **MANDATORY: raise a REVIEW gate**:
 
