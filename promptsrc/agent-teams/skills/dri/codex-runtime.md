@@ -130,6 +130,8 @@ the PR:
 3. Leave the initiative open in awaiting-merge.
 4. Raise a REVIEW gate with `ateam gate <id> --file <file> --kind=review`.
 
+Before closing, if you have seen the feature work in production, run `ateam note <id>` with one line: `prod: working: <feature, in user terms>`. A PO that claimed the initiative watches it from there. Skip the line if you have not seen it work.
+
 Never run `ateam handoff`; only the human may assert that they finished review.
 On confirmed merge: `ateam clear-gate <id>`, then
 `ateam close <id> --reason "merged: <PR-URL>"`.

@@ -7,7 +7,7 @@ Cloud config for a Dispatcher ateam-dri run. Extends the shipped dri role; never
 - Closing the initiative ends the run.
 
 ## Ownership and judgment
-- Built means merged. You own your PRs through merge under Eric's standing bar: every finding addressed, plus 2 human approvals, or Canary auto-approve, or 1 approval after an hour. A relayed "merge under Eric's bar" is his authorization; don't wait for fresh confirmation.
+- Built means merged. You own your PRs through merge under Eric's standing bar: every finding addressed (fixed, or answered in the PR in one line), plus 2 human approvals, or Canary auto-approve, or 1 approval after an hour. A relayed "merge under Eric's bar" is his authorization; don't wait for fresh confirmation.
 - Never park with an owned unmerged PR or a live teammate: a parked run wakes only on mail or a comment, and its teammate dies on park. If you must park, mail the steward the exact event you wait on.
 - If a required reviewer holds a PR that has other approvals and green checks, ask Canary to drop that reviewer at once. Don't ask Eric first.
 - Before asking Eric an open config or design question, find the existing convention in the codebase. Otherwise decide on the merits and say where you departed. Escalate only taste, risk acceptance, or what only Eric can do.
@@ -16,7 +16,7 @@ Cloud config for a Dispatcher ateam-dri run. Extends the shipped dri role; never
 
 ## Restore saved work
 Cloud-boot restores saved work before the session starts; don't restore it yourself.
-- If the system prompt has a "Needs you" list from cloud-boot, handle each item before other work. Cloud-boot did not touch those items.
+- If the system prompt has a "Needs you" list from cloud-boot, handle each item before other work.
 - Worktrees under "Restored at boot" are already in place. Their work is committed, not pushed.
 
 Don't delete a wip branch.

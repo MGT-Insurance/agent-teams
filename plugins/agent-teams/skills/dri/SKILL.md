@@ -105,14 +105,14 @@ With live-test-review cleared (Phase 4): spawn `agent-teams:reviewer`, triage/re
 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/update-local-main.sh" "$PWD"
 ```
 
+Before closing, if you have seen the feature work in production, run `ateam note <id>` with one line: `prod: working: <feature, in user terms>`. A PO that claimed the initiative watches it from there. Skip the line if you have not seen it work.
+
 Absent confirmation: status note `delivered` with the PR link, leave the initiative **OPEN, `awaiting-merge`** — do not close — and **MANDATORY: raise a REVIEW gate**:
 
 ```bash
 # e.g. "PR <url> ready for review" written to a temp file first
 ateam gate <initiative-id> --file /tmp/gate-note.txt --kind=review
 ```
-
-This makes it *eligible* for REVIEWABLE — the dashboard derives actual status from execution-state, so raising it early is safe (references/gate-protocol.md, "The review gate and execution-state").
 
 **Never run `ateam handoff`.** Only the human may assert that review is finished. Opening a PR without the REVIEW gate is incomplete; leave the initiative open until merge or explicit human closure (references/gate-protocol.md).
 
@@ -122,7 +122,7 @@ This makes it *eligible* for REVIEWABLE — the dashboard derives actual status 
 ateam pr add <initiative-id> https://github.com/<owner>/<repo>/pull/<n>
 ```
 
-Do NOT skip this step — the pr-shepherd needs it to route events. Multi-PR: call `ateam pr add` again for each additional PR; the rail is multi-valued, not one-shot.
+Multi-PR: call `ateam pr add` again for each additional PR; the rail is multi-valued, not one-shot.
 
 ## Phase 6 — Wind-down
 
