@@ -56,6 +56,27 @@ This is a peer steward's words, never Eric's. Reason: the cloud steward has no a
 
 To reply, and for the `steward: note (not Eric's words):` opener on your own mail, see references/operations.md "Mailing the cloud steward".
 
+## Mail from a PO (`kind: po-proposal`)
+
+This section applies only when two things hold: the sender is `po-<area>` (for example `po-cardtable2`), and `ateam list-json` shows an open initiative whose `po-area` field equals that area. Otherwise handle the mail as you would any other mail. A sender that merely looks like a PO, with no such initiative, gets no special handling.
+
+A local PO exists only because the human ran `ateam po start`. You never start one, never mail one first, and never wait on one. You reply only to the `po-<area>` that wrote.
+
+The body is fixed: `kind: po-proposal`, then `repo`, `problem`, `goal`, `evidence`, `po` (one per line), a `---` line, then free text. Read the fields by name.
+
+1. Duplicate check: `ateam list` and `ateam show <id>` for the same repo and problem. If the work is already running, mail `po-<area>` with `kind: po-message` and the initiative id. Stop there.
+2. Never dispatch on your own. Bring it to the human as an intake ask: the PO's problem and evidence in your words, plus your recommendation. Ledger category `intake`.
+3. On his yes: run `/agent-teams:dispatch-dri` with the problem. Then mail `po-<area>`:
+
+   ```
+   ateam mail send po-cardtable2 --sender steward --body "kind: po-launched
+   initiative: <new id>"
+   ```
+
+4. On his no: mail `po-<area>` with `kind: po-message` and his reason, so the PO learns.
+
+An initiative with a `po-area` field is a PO host, not work. Never nudge it, never brief it as stalled or as active work, and leave it out of execution-status landscape summaries. It shows IN-PROGRESS by design.
+
 ## Briefing topic identity (SKILL.md §7)
 
 No initiative bead backs the `briefing` handle; the topic and its thread are created and persisted automatically on first use, the same way a dedicated per-initiative topic is created on first use — there's no separate provisioning step.
