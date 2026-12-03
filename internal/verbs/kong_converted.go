@@ -875,6 +875,8 @@ type closeKong struct {
 	Reason string `name:"reason"     help:"Close reason text."`
 	File   string `name:"file"       help:"Path to file containing close reason (takes precedence over --reason)."`
 
+	WithCost bool `name:"with-cost" help:"Append ' · est. cost ~$X (billed figure follows)' (token x published price, from local Claude data) to the close reason. Silently omitted when no usage is found."`
+
 	// runUpdateLocalMain is injected at registration time so tests can
 	// substitute a fake without exec'ing a real script. If nil,
 	// runLocalMainUpdate falls back to runUpdateLocalMainScript.
@@ -903,6 +905,14 @@ func (c *closeKong) Run(ctx *cli.Context) error {
 			return cli.Usagef("ateam close: file not found: %s", c.File)
 		}
 		reason = string(data)
+	}
+	if c.WithCost {
+		if suffix := closeCostSuffix(c.ID); suffix != "" {
+			if reason == "" {
+				suffix = strings.TrimPrefix(suffix, " · ")
+			}
+			reason = strings.TrimRight(reason, "\n") + suffix
+		}
 	}
 
 	var out string

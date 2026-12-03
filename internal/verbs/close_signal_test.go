@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -368,5 +369,70 @@ func TestClose_ThroughRealDispatcherTransport_PostsFarewellThenClosesTopic(t *te
 	}
 	if closeReq["op"] != "telegram_close" || closeReq["thread_ref"] != "999" {
 		t.Errorf("second request = %v, want telegram_close thread_ref 999", closeReq)
+	}
+}
+
+// ── close --with-cost ────────────────────────────────────────────────────────
+
+// withCostFixture writes a job state.json + transcript with known usage under
+// a temp HOME. 1M input + 1M output tokens of claude-sonnet-4-6 = $3 + $15.
+func withCostFixture(t *testing.T, id string) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	cwd := "/work/tree"
+	jobDir := home + "/.claude/jobs/j1"
+	projDir := home + "/.claude/projects/" + strings.NewReplacer("/", "-").Replace(cwd)
+	for _, d := range []string{jobDir, projDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state := fmt.Sprintf(`{"intent":"/dri %s","sessionId":"s1","cwd":%q}`, id, cwd)
+	rec := `{"type":"assistant","message":{"id":"m1","role":"assistant","model":"claude-sonnet-4-6","usage":{"input_tokens":1000000,"output_tokens":1000000}}}` + "\n"
+	if err := os.WriteFile(jobDir+"/state.json", []byte(state), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(projDir+"/s1.jsonl", []byte(rec), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func runCloseWithCost(t *testing.T, id, reason string) []string {
+	t.Helper()
+	nbd := &closeSignalFakeBD{issue: bd.Issue{ID: id, Title: "x", Labels: []string{id}}}
+	cmd := &closeKong{
+		ID: id, Reason: reason, WithCost: true,
+		runUpdateLocalMain: func(string) (string, error) { return "", fmt.Errorf("no repo") },
+		transportFor:       func(string) (transport.Transport, error) { return nil, fmt.Errorf("none") },
+	}
+	ctx, _, _ := newCloseSignalCtx(nbd)
+	if err := cmd.Run(ctx); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(nbd.closeCalls) != 1 {
+		t.Fatalf("close calls = %v", nbd.closeCalls)
+	}
+	return nbd.closeCalls[0]
+}
+
+func TestClose_WithCost_AppendsEstimate(t *testing.T) {
+	withCostFixture(t, "at-cost1")
+	got := runCloseWithCost(t, "at-cost1", "merged: https://x/pull/1")
+	want := "--reason=merged: https://x/pull/1 · est. cost ~$18.00 (billed figure follows)"
+	if got[len(got)-1] != want {
+		t.Errorf("close args = %q, want last %q", got, want)
+	}
+}
+
+func TestClose_WithCost_NoSessionsLeavesReasonUnchanged(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	got := runCloseWithCost(t, "at-cost2", "merged: https://x/pull/2")
+	if got[len(got)-1] != "--reason=merged: https://x/pull/2" {
+		t.Errorf("close args = %q, want unchanged reason", got)
+	}
+	got = runCloseWithCost(t, "at-cost2", "")
+	if len(got) != 2 {
+		t.Errorf("empty reason + no usage: close args = %q, want no --reason", got)
 	}
 }
