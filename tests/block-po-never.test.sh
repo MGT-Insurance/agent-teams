@@ -66,6 +66,13 @@ check "git status" allow po-sess "$(bash_p 'git status')"
 check "Skill po" allow po-sess "$(skill_p agent-teams:po)"
 check "Write other file" allow po-sess "$(file_p Write "$TMP/other.md")"
 
+# No po-sessions dir at all (a machine with no PO): exit 0 before jq runs.
+# A stub jq on PATH fails the case if the hook ever reaches it.
+NOPO="$TMP/nopo"; mkdir -p "$NOPO/bin"
+printf '#!/bin/sh\ntouch "%s/jq-ran"\nexit 0\n' "$NOPO" > "$NOPO/bin/jq"; chmod +x "$NOPO/bin/jq"
+out=$(bash_p 'gh pr merge 5 --squash' | AGENT_TEAMS_HOME="$NOPO/ath" PATH="$NOPO/bin:$PATH" "$SCRIPT"); status=$?
+if [ "$status" -eq 0 ] && [ -z "$out" ] && [ ! -e "$NOPO/jq-ran" ]; then echo "PASS no po-sessions dir: exit 0 before jq"; pass=$((pass+1)); else echo "FAIL no po-sessions dir (status $status, out $out, jq ran: $([ -e "$NOPO/jq-ran" ] && echo yes || echo no))"; failn=$((failn+1)); fi
+
 # hook is registered
 jq -e '.hooks.PreToolUse[] | select(.matcher=="Bash|Skill|Write|Edit|MultiEdit") | .hooks[] | select(.command|endswith("block-po-never.sh"))' "$HOOKS_JSON" >/dev/null \
   && { echo "PASS registered in hooks.json"; pass=$((pass+1)); } || { echo "FAIL not registered in hooks.json"; failn=$((failn+1)); }

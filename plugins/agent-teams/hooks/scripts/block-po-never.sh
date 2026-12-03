@@ -11,6 +11,10 @@ set -uo pipefail
 
 ATH="${AGENT_TEAMS_HOME:-${HOME:-}/.agent-teams}"
 
+# One stat for every machine and session with no PO: exit before reading the
+# payload or spawning jq.
+[ -d "$ATH/po-sessions" ] || exit 0
+
 command -v jq >/dev/null 2>&1 || exit 0
 payload=$(cat)
 
