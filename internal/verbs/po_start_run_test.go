@@ -1,6 +1,7 @@
 package verbs
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -222,5 +223,48 @@ func TestResume_POLaunchUsesConfiguredDriModel(t *testing.T) {
 	}
 	if got := modelFor(""); got != driDefaultModel {
 		t.Errorf("absent: PO model = %q, want %q", got, driDefaultModel)
+	}
+}
+
+func TestPoStart_RejectsCharterPathWithWhitespaceOrControl(t *testing.T) {
+	for _, name := range []string{"my charter.md", "c\nharter.md"} {
+		f := newPoStartFixture(t, nil, nil)
+		f.cmd.Charter = filepath.Join(t.TempDir(), name)
+		if err := f.cmd.Run(f.ctx); err == nil || !strings.Contains(err.Error(), "whitespace or control") {
+			t.Fatalf("%q: err=%v, want whitespace/control rejection", name, err)
+		}
+		if len(f.creates) != 0 || f.launched != 0 {
+			t.Fatalf("%q: creates=%d launched=%d", name, len(f.creates), f.launched)
+		}
+	}
+}
+
+func TestPoStart_LiveSessionRefusalPrintsNoSuccessLines(t *testing.T) {
+	abs, _ := filepath.Abs(poStartCharter)
+	home := t.TempDir()
+	open := []bd.Issue{{ID: "at-po9", Status: "open", Description: "worktree: " + home + "\npo-area: quoting\ncharter: " + abs + "\n"}}
+	pid := 42
+	live := []agentSession{{CWD: home, Name: filepath.Base(home), PID: &pid, ID: "s1", SessionID: "s1"}}
+	f := newPoStartFixture(t, open, live)
+	var out bytes.Buffer
+	f.ctx.Stdout = &out
+	if err := f.cmd.Run(f.ctx); cli.ExitCode(err) != 1 {
+		t.Fatalf("err=%v, want exit 1", err)
+	}
+	if out.Len() != 0 {
+		t.Fatalf("stdout on refusal = %q, want empty", out.String())
+	}
+}
+
+func TestPoStart_MissingHomeIsRecreatedNotWorktreed(t *testing.T) {
+	abs, _ := filepath.Abs(poStartCharter)
+	home := filepath.Join(t.TempDir(), "gone", "po-quoting")
+	open := []bd.Issue{{ID: "at-po9", Status: "open", Description: "worktree: " + home + "\npo-area: quoting\ncharter: " + abs + "\n"}}
+	f := newPoStartFixture(t, open, nil)
+	if err := f.cmd.Run(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Stat(home); err != nil || !st.IsDir() || f.launched != 1 {
+		t.Fatalf("home stat=%v,%v launched=%d", st, err, f.launched)
 	}
 }

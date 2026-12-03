@@ -800,6 +800,14 @@ func (c *resumeKong) Run(ctx *cli.Context) error {
 	// rather than by two independent parses that could disagree.
 	prURL, isReview := initiative.ReviewPRURL(issue)
 
+	// A PO's home dir is not a git worktree: recreate it with MkdirAll, never
+	// via recreateWorktree (internal/po/doc.go section 9 item 1).
+	if _, _, isPO := initiative.PO(issue); isPO {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return fmt.Errorf("ateam resume: create PO home %s: %w", dir, err)
+		}
+	}
+
 	if _, err := os.Stat(dir); err != nil {
 		if err := c.recreateWorktree(ctx, f, dir, isReview, prURL); err != nil {
 			return err
