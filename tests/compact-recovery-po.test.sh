@@ -41,15 +41,15 @@ mk() { bd -C "$AGENT_TEAMS_HOME" create --title="$1" --type=task --priority=2 --
 # Case 1: normal DRI initiative -> byte-identical to main's output.
 printf 'problem: p\nrepo: %s\nworktree: %s\nbranch: feat/x\nteam: t\nmode: interactive\n' "$T/wt" "$T/wt" > "$T/dri.md"
 mk "Normal DRI initiative" "$T/dri.md"
-new=$(cd "$T/wt" && "$SCRIPT"; echo x)
-old=$(cd "$T/wt" && "$BASE"; echo x)
+new=$(cd "$T/wt" && "$SCRIPT" </dev/null; echo x)
+old=$(cd "$T/wt" && "$BASE" </dev/null; echo x)
 [ "$new" = "$old" ] || { echo "FAIL case1: non-PO output differs from main"; diff <(printf '%s' "$old") <(printf '%s' "$new") || true; exit 1; }
 printf '%s' "$new" | grep -q 'agent-teams:dri' || { echo "FAIL case1: expected DRI text"; exit 1; }
 
 # Case 2: PO initiative -> PO block, no DRI text.
 printf 'problem: po\nworktree: %s\npo-area: payments\ncharter: /abs/charter.md\nmode: bg\n' "$T/po-home" > "$T/po.md"
 mk "PO: payments" "$T/po.md"
-out=$(cd "$T/po-home" && "$SCRIPT")
+out=$(cd "$T/po-home" && "$SCRIPT" </dev/null)
 printf '%s' "$out" | grep -q 'agent-teams:po' || { echo "FAIL case2: no po skill reinvoke"; echo "$out"; exit 1; }
 printf '%s' "$out" | grep -q 'ateam po startup payments --charter /abs/charter.md' || { echo "FAIL case2: no startup command"; exit 1; }
 printf '%s' "$out" | grep -q 'ateam mail inbox' || { echo "FAIL case2: no mail inbox"; exit 1; }
@@ -59,7 +59,7 @@ printf '%s' "$out" | grep -qE 'DRI|agent-teams:dri|/dri' && { echo "FAIL case2: 
 printf 'problem: x\nrepo: %s\nworktree: %s/half\nbranch: b\nteam: t\nmode: interactive\npo-area: half\n' "$T/wt" "$T/wt" > "$T/half.md"
 mkdir -p "$T/wt/half"
 mk "Half PO" "$T/half.md"
-out=$(cd "$T/wt/half" && "$SCRIPT")
+out=$(cd "$T/wt/half" && "$SCRIPT" </dev/null)
 printf '%s' "$out" | grep -q 'agent-teams:dri' || { echo "FAIL case3: po-area alone should stay DRI"; exit 1; }
 
 echo "PASS"
