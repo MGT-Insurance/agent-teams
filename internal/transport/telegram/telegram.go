@@ -131,6 +131,11 @@ type Telegram struct {
 	// message arrives; reading a nil map is safe, only writes need the
 	// lazy-init check in Receive.
 	seenSenders map[int64]bool
+
+	// inboxRoot is the directory inbound attachments are downloaded into
+	// (<home>/telegram/inbox). Set by New; tests point it at a temp dir. Empty
+	// means "not configured" and every attachment reports unavailable.
+	inboxRoot string
 }
 
 // logf writes one timestamped, indentation-scoped log line via
@@ -218,6 +223,7 @@ func New(home string, client httpDoer) (*Telegram, error) {
 		baseURL:     "https://api.telegram.org",
 		logOut:      os.Stderr,
 		dmAllowlist: dmAllowlist,
+		inboxRoot:   filepath.Join(home, "telegram", "inbox"),
 	}, nil
 }
 
@@ -401,6 +407,8 @@ func (t *Telegram) Receive(handler func(transport.Reply) error) error {
 	// the relay poller, so this fires exactly once per relay startup.
 	t.logf(0, "config: chat_id=%s, token configured (%d bytes)", t.chatID, len(t.token))
 
+	t.pruneInbox()
+
 	var offset int
 	for {
 		if t.ownUsername == "" {
@@ -481,6 +489,9 @@ func (t *Telegram) Receive(handler func(transport.Reply) error) error {
 
 			var reply transport.Reply
 			reply.Text = messageBody(msg)
+			if kind := attachmentKind(msg); kind != "" {
+				reply.Text += "\n" + t.attachmentLine(msg, kind)
+			}
 			reply.Mentions, reply.MentionsSelf = t.parseMentions(msg)
 			// Composite "<chat_id>:<message_id>": a Telegram message id is
 			// unique only WITHIN its chat, so the chat has to travel with it
@@ -514,15 +525,15 @@ func (t *Telegram) Receive(handler func(transport.Reply) error) error {
 	}
 }
 
-// isContentLess reports whether msg has no actionable body: no text and no
-// caption. Media type alone (sticker, photo, voice, video, video_note,
-// animation, document, audio) is NOT sufficient — text or a caption is
-// required. Sticker and video_note are never captioned by Telegram, so under
-// this predicate they always report content-less. This is the single,
-// isolated content-less decision point (STRICT, Eric, at-gqqd): flipping the
-// policy is a one-function edit.
+// isContentLess reports whether msg has no actionable body: no text, no
+// caption, and no downloadable attachment (a document or photo). Other media
+// (sticker, voice, video, video_note, animation, audio) alone is NOT
+// sufficient — text or a caption is required. Sticker and video_note are never
+// captioned by Telegram, so they always report content-less. This is the
+// single, isolated content-less decision point (STRICT, Eric, at-gqqd):
+// flipping the policy is a one-function edit.
 func isContentLess(msg *message) bool {
-	return msg.Text == "" && msg.Caption == ""
+	return msg.Text == "" && msg.Caption == "" && attachmentKind(msg) == ""
 }
 
 // allowsDirectChat reports whether the bot will hold a 1:1 conversation with
@@ -582,7 +593,7 @@ func messageBody(msg *message) string {
 		return "[sticker]"
 	case msg.Animation != nil:
 		return withCaption("[animation]", msg.Caption)
-	case msg.Photo != nil:
+	case len(msg.Photo) > 0:
 		return withCaption("[photo]", msg.Caption)
 	case msg.Voice != nil:
 		return withCaption("[voice message]", msg.Caption)
@@ -991,7 +1002,7 @@ type message struct {
 	// below.
 	Sticker   *sticker         `json:"sticker"`
 	Animation *json.RawMessage `json:"animation"`
-	Photo     *json.RawMessage `json:"photo"`
+	Photo     []photoSize      `json:"photo"`
 	Voice     *json.RawMessage `json:"voice"`
 	VideoNote *json.RawMessage `json:"video_note"`
 	Video     *json.RawMessage `json:"video"`
@@ -1005,10 +1016,20 @@ type sticker struct {
 	Emoji string `json:"emoji"`
 }
 
-// document carries the document's original filename, if any (see
-// messageBody).
+// document is the Bot API Document object, as far as downloading needs it.
 type document struct {
+	FileID   string `json:"file_id"`
 	FileName string `json:"file_name"`
+	FileSize int64  `json:"file_size"`
+}
+
+// photoSize is one entry of the Bot API photo array (the same image at
+// several resolutions).
+type photoSize struct {
+	FileID   string `json:"file_id"`
+	Width    int    `json:"width"`
+	Height   int    `json:"height"`
+	FileSize int64  `json:"file_size"`
 }
 
 type chat struct {
