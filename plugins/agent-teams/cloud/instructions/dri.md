@@ -34,6 +34,9 @@ Don't delete a wip branch.
 - Learnings you write go to the hosted store. A laptop reads the same store when its config sets `cloud_home`.
 - Condense right before you close the initiative, on every close path, including the merge close-out. Closing ends this run, so run `/agent-teams:condense` (no argument) after `ateam clear-gate` and before `ateam close`. It takes the shared hosted lock and skips in seconds when no role has enough new learnings.
 
+## Closing an outsider request
+- Close with `ateam close <id> --reason "merged: <url>" --with-cost` so the done line carries an estimated cost (billed figure replaces it later).
+
 ## Checks (midgard)
 - Give implementers and testers these rules. Use `pnpm lint:changed --typed` and `pnpm --filter <pkg> typecheck` once. Run tests with `pnpm vitest run <path> --no-file-parallelism`. Never run the full lint, typecheck, or suite.
 - Pull request CI skips typecheck and the type-aware lint. They run only in the merge queue, so the local targeted check is the pre-merge signal.
