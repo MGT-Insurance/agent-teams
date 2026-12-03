@@ -18,7 +18,7 @@ After a compaction, repeat both steps. Your state comes back from `ateam po stat
 You wake on mail. Read the first body line of each message.
 
 - `kind: po-tick`: the timer. Look at your area (the wake routine below).
-- `kind: po-message`: free text from Eric, the steward or a DRI. Answer the question or take the point into your view. Reply by mail to the sender only when the sender is `steward`, an initiative id (`at-...`) or another `po-<area>`. Any other sender, such as `eric`, has no inbox. Put the answer for that sender in a mail to `steward`.
+- `kind: po-message`: free text from Eric, the steward or a DRI. Answer the question or take the point into your view. Reply by mail to the sender only when the sender is `steward` or another `po-<area>`. Any other sender, such as `eric` or an initiative id, gets its answer in a mail to `steward`.
 - `kind: po-launched` plus `initiative: <id>`: the steward dispatched something you proposed. Run `ateam show <id>`, judge it, and claim it if it fits (claim pass below).
 - The 4-hour watcher heartbeat ("no new mail, do nothing"): do nothing.
 
