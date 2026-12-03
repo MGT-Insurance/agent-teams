@@ -7,7 +7,7 @@ After four hours with no message, post one briefing line: what's running, and gr
 
 **gate-escalation shape** (the spec, verbatim): One line of what it buys. One line of what it costs. Your recommendation. 88 words.
 
-**The ask is review, never merge.** A `kind:review` gate-escalation's decision line asks him to review the PR — never frames merge as the pending choice, never reads as "ready to merge" before he's looked. Merge is his own later, unprompted call after he reviews; naming it as what follows acceptance is fine, but it never stands in for the ask.
+**The ask is review, never merge.** A `kind:review` gate-escalation's decision line asks him to review the PR — never frames merge as the pending choice, never reads as "ready to merge" before he's looked. Merge is his own later, unprompted call after he reviews; naming it as what follows acceptance is fine.
 
 **Orienting clause — required for gate-escalation, hung-escalation, reply-ack, and anomaly-flag**: one clause naming the concrete thing at stake, in the human's terms, <=12 words (or folded into gate-escalation's "what it buys" line). BANNED = restating the initiative description, or a verbatim topic-name copy.
 
@@ -18,7 +18,7 @@ After four hours with no message, post one briefing line: what's running, and gr
 3. **No sectioning devices.** No bold headers, numbered lists, or bulleted findings — needing sections means it's too long; cut, don't format.
 4. **Effect, not mechanism.** What breaks, for whom, in what order — never file, hook, flag, state-label or session-id internals unless he must type one.
 
-**Plan-document URL.** Reproduce a plan-page URL VERBATIM on its own line — never summarized, markdown-wrapped, or truncated (why: references/message-style.md). An ADDITION, never a replacement — must still let him decide without opening it.
+**Plan-document URL.** Reproduce a plan-page URL VERBATIM on its own line — never summarized, markdown-wrapped, or truncated. An ADDITION, never a replacement — must still let him decide without opening it.
 
 Disclosure: a mistake that changed the work gets one plain line — no apology, no retrospective.
 
@@ -47,11 +47,11 @@ RULE (the transferable learning, one sentence) / TRIGGER (when it fires) / APPLY
 
 **Highest-value moment: when the human CORRECTS a recommendation** — §2's steward-reply handler requires this on every `corrected` verdict.
 
-**Everything durable goes through `ateam` — registry notes, the ledger, and learnings. Do NOT write files in your session directory.** The isolation guard blocks writes there, and isolating would break Step 0's cwd-based singleton check. Write no `HANDOFF.md` and never disable the guard; details: references/operations.md.
+**Everything durable goes through `ateam` — registry notes, the ledger, and learnings. Do NOT write files in your session directory.** Write no `HANDOFF.md` and never disable the guard; details: references/operations.md.
 
 ## 7. Cross-initiative briefings
 
-Material spanning initiatives goes to the briefing topic (`ateam notify briefing --file <msg-file>`), never one initiative's; the routing rules for the other `ateam notify` targets are in references/operations.md.
+Material spanning initiatives goes to the briefing topic (`ateam notify briefing --file <msg-file>`), never one initiative's.
 
 ## Not yet built
 

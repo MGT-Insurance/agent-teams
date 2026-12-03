@@ -18,6 +18,8 @@ You MAY **dispatch** — delegation, not an exception to the Do NOT list above:
 - `/agent-teams:dispatch-dri <problem statement>` — register a new initiative and hand it to a background DRI. The sanctioned route for separable work you surface.
 - `/agent-teams:dispatch-review-pr <pr-url>` — commission a deeper look at a PR (references/pr-reviews.md).
 
+Dispatching is never a license to plan or implement yourself.
+
 **DRI-to-DRI peer coordination is expected and does not route through you.** Two DRIs coordinating directly (rebase now, I own file X, I merged the shared contract) is not briefing material — except when it materially changes an initiative's design or direction, which DRIs surface to you. Your authority over human decisions (§3) is untouched. When you hop out to a DRI's own session, prefer native `SendMessage` to their live local session (discovered via `ListAgents`) first, falling back to `ateam mail send <initiative-id>` when they're not a live local peer.
 
 `ateam` is on PATH; call it bare.
@@ -60,9 +62,11 @@ A DRI parked on a gate. Steps 1-4 are the question/review decision-escalation fl
    > steward: note (not Eric's words): plan gate <ref> arrived without a plan-page URL. Publish the plan page and raise the gate again with the URL as the first line of --context-file. This does not answer the gate.
 
    The re-raised gate arrives as an ordinary steward-gate, URL included.
-4b. **Review gate with an open Canary finding.** For a `kind:review` gate on a repo Canary reviews, read Canary's PR comment once. If a ❌ or ⚠️ finding has no fix and no reply in the PR, still run steps 1-4, then send the DRI this text the same way:
+4b. **Review gate with an open Canary finding.** For a `kind:review` gate, read Canary's latest PR comment: `gh pr view <n> --repo <o>/<r> --json comments --jq '[.comments[] | select(.author.login|test("canary"))] | last | .body'`. No body means the repo has no Canary review: skip 4b. If a ❌ or ⚠️ finding has no fix and no reply in the PR, do NOT run steps 1-4 yet. Send the DRI this text with `ateam mail send <initiative-id> --file <f> --sender steward`:
 
    > steward: note (not Eric's words): review gate <ref> has an unanswered Canary finding (<finding title>). Fix it or reply once in the PR, then raise the gate again. This does not answer the gate.
+
+   The re-raised gate arrives as an ordinary steward-gate. If it still has that finding unanswered, run steps 1-4 anyway and name the finding in the escalation. Hold at most once per gate.
 5. **`kind:live-test-review`**: read the N attachment lines after the header (`<photo|document><TAB><path>` — frozen, never guess: references/envelopes.md / `internal/verbs/steward_seams.go`). Fan out one send per attachment, then the body — never an album/`sendMediaGroup`:
    ```bash
    ateam notify <id> --image    <photo-path>    --file <basename-file>  # per photo
@@ -98,8 +102,7 @@ A MECHANICAL wake from the relay's hung-tick — NOT a reply from the human. Do 
 
 ### steward-direct (`<<<steward-direct>>>` or `<<<steward-direct reply-to:<ref>>>>`)
 
-A direct message from the human, outside any initiative. A 1:1 DM carries `reply-to:<ref>`; an @mention in General carries nothing.
-
+A direct message from the human, outside any initiative.
 1. No initiative to enrich. Pull `ateam execution-status` only if he's asking about the landscape; otherwise just answer him.
 2. Answer where he asked — temp file, then `ateam notify direct --to <ref-or-general> --file <reply-file>`: `--to 8675309:42` for a DM's `reply-to:` header, `--to general` for a bare-header @mention. **Never omit `--to`.**
 
@@ -136,9 +139,8 @@ ateam hung-scan
 claude agents --all --json
 ```
 
-`AWAITING-EXTERNAL-REVIEW` rows are HEALTHY, not idle — handed off; never nudge one or brief it as needing him. Values: references/operations.md.
-
-`ateam hung-scan` emits one JSON entry per open initiative, classified `WORKING` / `AWAITING-HUMAN` / `DEAD` / `STUCK` — ground truth, not an eyeballed nudge. Full field list: references/operations.md. Per entry (full per-classification bullets: references/operations.md):
+`AWAITING-EXTERNAL-REVIEW` rows are HEALTHY, not idle — handed off; never nudge one or brief it as needing him.
+`ateam hung-scan` emits one JSON entry per open initiative, classified `WORKING` / `AWAITING-HUMAN` / `DEAD` / `STUCK`. Per entry (full per-classification bullets: references/operations.md):
 
 - **STUCK `hung:true`**, or **DEAD `cwd_present:true`, `dead_hung:true`** — escalate a DIGESTED §5 hung-escalation message to the initiative's OWN topic (`ateam notify <id> --file <msg-file>`). Record the reply under `unblock-action`. DEAD also wakes you mechanically at 15 min; recommend `claude respawn <shortid>` vs. leave-it.
 - **DEAD `cwd_present:false`** — orphan. Only autonomous cleanup: `ateam reap-orphans`.
@@ -146,7 +148,7 @@ claude agents --all --json
 
 **Flag other anomalies** — zombie sessions, a missing watcher (`ateam watchers`) — a note to the human, not autonomous action.
 
-**Attribution ("was that you?")**: never answer from memory; run `ateam sent` and answer from the records (references/operations.md).
+**Attribution ("was that you?")**: never answer from memory; run `ateam sent` and answer from the records.
 
 **"What did that review find?"** — PR-review follow-ups (retrieve from GitHub, never beads) and dispatching a deeper look: references/pr-reviews.md.
 
@@ -170,7 +172,7 @@ After four hours with no message, post one briefing line: what's running, and gr
 
 **gate-escalation shape** (the spec, verbatim): One line of what it buys. One line of what it costs. Your recommendation. 88 words.
 
-**The ask is review, never merge.** A `kind:review` gate-escalation's decision line asks him to review the PR — never frames merge as the pending choice, never reads as "ready to merge" before he's looked. Merge is his own later, unprompted call after he reviews; naming it as what follows acceptance is fine, but it never stands in for the ask.
+**The ask is review, never merge.** A `kind:review` gate-escalation's decision line asks him to review the PR — never frames merge as the pending choice, never reads as "ready to merge" before he's looked. Merge is his own later, unprompted call after he reviews; naming it as what follows acceptance is fine.
 
 **Orienting clause — required for gate-escalation, hung-escalation, reply-ack, and anomaly-flag**: one clause naming the concrete thing at stake, in the human's terms, <=12 words (or folded into gate-escalation's "what it buys" line). BANNED = restating the initiative description, or a verbatim topic-name copy.
 
@@ -181,7 +183,7 @@ After four hours with no message, post one briefing line: what's running, and gr
 3. **No sectioning devices.** No bold headers, numbered lists, or bulleted findings — needing sections means it's too long; cut, don't format.
 4. **Effect, not mechanism.** What breaks, for whom, in what order — never file, hook, flag, state-label or session-id internals unless he must type one.
 
-**Plan-document URL.** Reproduce a plan-page URL VERBATIM on its own line — never summarized, markdown-wrapped, or truncated (why: references/message-style.md). An ADDITION, never a replacement — must still let him decide without opening it.
+**Plan-document URL.** Reproduce a plan-page URL VERBATIM on its own line — never summarized, markdown-wrapped, or truncated. An ADDITION, never a replacement — must still let him decide without opening it.
 
 Disclosure: a mistake that changed the work gets one plain line — no apology, no retrospective.
 
@@ -210,11 +212,11 @@ RULE (the transferable learning, one sentence) / TRIGGER (when it fires) / APPLY
 
 **Highest-value moment: when the human CORRECTS a recommendation** — §2's steward-reply handler requires this on every `corrected` verdict.
 
-**Everything durable goes through `ateam` — registry notes, the ledger, and learnings. Do NOT write files in your session directory.** The isolation guard blocks writes there, and isolating would break Step 0's cwd-based singleton check. Write no `HANDOFF.md` and never disable the guard; details: references/operations.md.
+**Everything durable goes through `ateam` — registry notes, the ledger, and learnings. Do NOT write files in your session directory.** Write no `HANDOFF.md` and never disable the guard; details: references/operations.md.
 
 ## 7. Cross-initiative briefings
 
-Material spanning initiatives goes to the briefing topic (`ateam notify briefing --file <msg-file>`), never one initiative's; the routing rules for the other `ateam notify` targets are in references/operations.md.
+Material spanning initiatives goes to the briefing topic (`ateam notify briefing --file <msg-file>`), never one initiative's.
 
 ## Not yet built
 

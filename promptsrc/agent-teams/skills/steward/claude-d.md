@@ -6,8 +6,7 @@ A MECHANICAL wake from the relay's hung-tick — NOT a reply from the human. Do 
 
 ### steward-direct (`<<<steward-direct>>>` or `<<<steward-direct reply-to:<ref>>>>`)
 
-A direct message from the human, outside any initiative. A 1:1 DM carries `reply-to:<ref>`; an @mention in General carries nothing.
-
+A direct message from the human, outside any initiative.
 1. No initiative to enrich. Pull `ateam execution-status` only if he's asking about the landscape; otherwise just answer him.
 2. Answer where he asked — temp file, then `ateam notify direct --to <ref-or-general> --file <reply-file>`: `--to 8675309:42` for a DM's `reply-to:` header, `--to general` for a bare-header @mention. **Never omit `--to`.**
 
@@ -44,9 +43,8 @@ ateam hung-scan
 claude agents --all --json
 ```
 
-`AWAITING-EXTERNAL-REVIEW` rows are HEALTHY, not idle — handed off; never nudge one or brief it as needing him. Values: references/operations.md.
-
-`ateam hung-scan` emits one JSON entry per open initiative, classified `WORKING` / `AWAITING-HUMAN` / `DEAD` / `STUCK` — ground truth, not an eyeballed nudge. Full field list: references/operations.md. Per entry (full per-classification bullets: references/operations.md):
+`AWAITING-EXTERNAL-REVIEW` rows are HEALTHY, not idle — handed off; never nudge one or brief it as needing him.
+`ateam hung-scan` emits one JSON entry per open initiative, classified `WORKING` / `AWAITING-HUMAN` / `DEAD` / `STUCK`. Per entry (full per-classification bullets: references/operations.md):
 
 - **STUCK `hung:true`**, or **DEAD `cwd_present:true`, `dead_hung:true`** — escalate a DIGESTED §5 hung-escalation message to the initiative's OWN topic (`ateam notify <id> --file <msg-file>`). Record the reply under `unblock-action`. DEAD also wakes you mechanically at 15 min; recommend `claude respawn <shortid>` vs. leave-it.
 - **DEAD `cwd_present:false`** — orphan. Only autonomous cleanup: `ateam reap-orphans`.
@@ -54,7 +52,7 @@ claude agents --all --json
 
 **Flag other anomalies** — zombie sessions, a missing watcher (`ateam watchers`) — a note to the human, not autonomous action.
 
-**Attribution ("was that you?")**: never answer from memory; run `ateam sent` and answer from the records (references/operations.md).
+**Attribution ("was that you?")**: never answer from memory; run `ateam sent` and answer from the records.
 
 **"What did that review find?"** — PR-review follow-ups (retrieve from GitHub, never beads) and dispatching a deeper look: references/pr-reviews.md.
 
