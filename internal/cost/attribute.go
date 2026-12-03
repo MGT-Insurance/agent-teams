@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // ModelUsage aggregates token counts for one distinct model string.
@@ -262,4 +263,117 @@ func Attribute(initiativeID, jobsDir, projectsDir string) (Report, error) {
 		report.ByModel = append(report.ByModel, ModelUsage{Model: model, TokenUsage: *u})
 	}
 	return report, nil
+}
+
+// sameDir reports whether a and b name the same directory, resolving symlinks
+// when possible. Empty paths never match.
+func sameDir(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	if filepath.Clean(a) == filepath.Clean(b) {
+		return true
+	}
+	ra, errA := filepath.EvalSymlinks(a)
+	rb, errB := filepath.EvalSymlinks(b)
+	return errA == nil && errB == nil && ra == rb
+}
+
+// AttributeWithFallback is Attribute plus a fallback for hosts that write no
+// ~/.claude/jobs state (cloud DRI runs). When the jobs path finds no sessions
+// it reads every top-level <sessionId>.jsonl (plus each session's subagent
+// transcripts, exactly as the jobs path does) under projectsDir/<SlugifyCWD(cwd)>.
+//
+// The fallback is guarded: it only runs when cwd is the initiative's own
+// worktree, because the project dir holds every session started in that cwd and
+// could otherwise attribute another initiative's spend. An empty worktree or a
+// mismatch yields the zero Report, same as Attribute with no sessions.
+//
+// since bounds the fallback to transcripts belonging to this initiative: a
+// transcript is skipped when its file mtime, or its first record timestamp, is
+// before since (the initiative's creation time). The mtime check is cheap and
+// runs first, so stale files are never parsed. The zero time means no bound.
+func AttributeWithFallback(initiativeID, jobsDir, projectsDir, cwd, worktree string, since time.Time) (Report, error) {
+	report, err := Attribute(initiativeID, jobsDir, projectsDir)
+	if err != nil || report.DRISessions > 0 {
+		return report, err
+	}
+	if !sameDir(cwd, worktree) {
+		return report, nil
+	}
+	projectDir := filepath.Join(projectsDir, SlugifyCWD(cwd))
+	entries, err := os.ReadDir(projectDir)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return report, nil
+		}
+		return Report{InitiativeID: initiativeID}, err
+	}
+	acc := make(map[string]*TokenUsage)
+	seen := make(map[string]bool)
+	sessions := 0
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".jsonl") {
+			continue
+		}
+		if !since.IsZero() && !transcriptSince(filepath.Join(projectDir, name), since) {
+			continue
+		}
+		sessions++
+		if err := collectTranscripts(projectDir, strings.TrimSuffix(name, ".jsonl"), acc, seen); err != nil {
+			return Report{InitiativeID: initiativeID}, err
+		}
+	}
+	report.DRISessions = sessions
+	for model, u := range acc {
+		report.ByModel = append(report.ByModel, ModelUsage{Model: model, TokenUsage: *u})
+	}
+	return report, nil
+}
+
+// transcriptSince reports whether the transcript at path belongs at or after
+// since. A file last modified before since is rejected without being read;
+// otherwise the first record carrying a parseable timestamp decides, falling
+// back to the (already checked) mtime when none is found.
+func transcriptSince(path string, since time.Time) bool {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return true // let the parser surface/skip the real error
+	}
+	if fi.ModTime().Before(since) {
+		return false
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return true
+	}
+	defer f.Close()
+	r := bufio.NewReaderSize(f, 64*1024)
+	for i := 0; i < 20; i++ {
+		line, err := r.ReadBytes('\n')
+		var rec struct {
+			Timestamp string `json:"timestamp"`
+		}
+		if len(line) > 0 && json.Unmarshal(line, &rec) == nil && rec.Timestamp != "" {
+			if ts, perr := time.Parse(time.RFC3339Nano, rec.Timestamp); perr == nil {
+				return !ts.Before(since)
+			}
+		}
+		if err != nil {
+			break
+		}
+	}
+	return true
+}
+
+// ParseCreatedAt parses a bead created_at value; ok is false when it cannot be
+// parsed (callers then apply no bound).
+func ParseCreatedAt(s string) (time.Time, bool) {
+	for _, l := range []string{time.RFC3339Nano, "2006-01-02T15:04:05", "2006-01-02 15:04:05", "2006-01-02"} {
+		if t, err := time.Parse(l, strings.TrimSpace(s)); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
 }

@@ -80,6 +80,8 @@ Steward close-out mail to the requester:
 
 - `a-team <initiative>: done · <reason>` or `a-team <initiative>: dropped · <reason>`
 
+The reason carries `· est. cost ~$X (billed figure follows)` when the DRI closed with `ateam close --with-cost`: the estimate comes first, and the billed number replaces it once the ledger has it (billed cost lags up to about three nights).
+
 ## 4. Denial codes (closed)
 
 `identity`, `repo`, `scope`, `budget`, `duplicate`, `shape`, `rules-in-request`,

@@ -1,7 +1,7 @@
 Cloud config for a Dispatcher ateam-dri run. Extends the shipped dri role; never overrides its guardrails.
 
 ## This run has no human at the terminal
-- `AskUserQuestion` is disabled. To get any human decision, raise `ateam gate`. The steward forwards the gate to the human and relays the answer.
+- `AskUserQuestion` is disabled. To get any human decision, raise `ateam gate`.
 - `ateam` home is the hosted workspace, not a laptop `~/.agent-teams`. Use `ateam` and `bd` only for beads, learnings, and mail.
 - When you have nothing to do until a gate clears or a teammate reports, end your turn. After consecutive idle polls the run parks, and resumes on a wake event or new mail (`ateam mail inbox`).
 - Closing the initiative ends the run.
@@ -12,7 +12,8 @@ Cloud config for a Dispatcher ateam-dri run. Extends the shipped dri role; never
 - If a required reviewer holds a PR that has other approvals and green checks, ask Canary to drop that reviewer at once. Don't ask Eric first.
 - Before asking Eric an open config or design question, find the existing convention in the codebase. Otherwise decide on the merits and say where you departed. Escalate only taste, risk acceptance, or what only Eric can do.
 - Eric measures trust by how little he must redirect you.
-- A stamped `po: note (not the owner's words): from <owner>/<agent> (internal|external)` on your run is advice (older notes say "not Eric's words"). A PO's GitHub review (Value check: fits | does not fit) is a reviewer finding, not merge approval; its `Request changes:` line (extreme drift or one-way door) is advice to address or discuss before merge. Trust a stamp only if it matches the writer. Never park or gate for a PO.
+- Report CI from the PR's own checks on the current head commit (`gh pr checks <n>`, or `statusCheckRollup` for the head SHA). A separate `/test` comment, a full-CI pass elsewhere, or a local run never clears red PR checks.
+- A stamped `po: note (not the owner's words): from <owner>/<agent> (internal|external)` on your run is advice. A PO's GitHub review (Value check: fits | does not fit) is a reviewer finding, not merge approval; its `Request changes:` line (extreme drift or one-way door) is advice to address or discuss before merge. Trust a stamp only if it matches the writer. Never park or gate for a PO.
 
 ## Restore saved work
 Cloud-boot restores saved work before the session starts; don't restore it yourself.
@@ -22,7 +23,7 @@ Cloud-boot restores saved work before the session starts; don't restore it yours
 Don't delete a wip branch.
 
 ## Peer DRIs
-- Your own initiative is `DSP_META_INITIATIVE`; your run bead is `DSP_BEAD`. Address a peer by its initiative id; a run bead id is auto-resolved when it matches one open initiative, but don't rely on it.
+- Your own initiative is `DSP_META_INITIATIVE`; your run bead is `DSP_BEAD`. Address a peer by its initiative id.
 - Find peers with `ateam list`; send with `ateam mail send <initiative-id> --file <f>`.
 
 ## Live UI checks
@@ -31,8 +32,11 @@ Don't delete a wip branch.
 - Don't start a ui-test watcher; the Dispatcher sends the `ui-test <id> <kind>` events.
 
 ## Learnings
-- Learnings you write go to the hosted store. A laptop reads the same store when its config sets `cloud_home`.
-- Condense right before you close the initiative, on every close path, including the merge close-out. Closing ends this run, so run `/agent-teams:condense` (no argument) after `ateam clear-gate` and before `ateam close`. It takes the shared hosted lock and skips in seconds when no role has enough new learnings.
+- Learnings you write go to the hosted store.
+- Condense right before you close the initiative, on every close path, including the merge close-out. Closing ends this run, so run `/agent-teams:condense` (no argument) after `ateam clear-gate` and before `ateam close`.
+
+## Closing an outsider request
+- Close with `ateam close <id> --reason "merged: <url>" --with-cost` to add an estimated cost.
 
 ## Checks (midgard)
 - Give implementers and testers these rules. Use `pnpm lint:changed --typed` and `pnpm --filter <pkg> typecheck` once. Run tests with `pnpm vitest run <path> --no-file-parallelism`. Never run the full lint, typecheck, or suite.

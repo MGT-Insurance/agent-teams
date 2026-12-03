@@ -25,3 +25,5 @@ If the reviewer is silent: @-mention them on the PR, then formally re-request re
 ## Closing
 
 Close on the merged fold row, after confirming with `gh pr view` that the PR merged: `merged: <url>`. If the PR closed unmerged: `dropped:`.
+
+Close with `ateam close <id> --reason "merged: <url>" --with-cost`. The flag appends ` · est. cost ~$X (billed figure follows)` to the reason (token usage times published price, from local Claude data), so the done line carries an estimate within hours. Billed gateway cost lags up to about three nights; the billed number replaces the estimate once the ledger has it. The flag adds nothing when no usage is found, so the close still succeeds.
