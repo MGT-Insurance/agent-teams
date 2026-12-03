@@ -59,3 +59,7 @@ To reply, and for the `steward: note (not Eric's words):` opener on your own mai
 ## Briefing topic identity (SKILL.md §7)
 
 No initiative bead backs the `briefing` handle; the topic and its thread are created and persisted automatically on first use, the same way a dedicated per-initiative topic is created on first use — there's no separate provisioning step.
+
+## Inbound attachment line (any envelope carrying human text)
+
+Telegram files the human sends reach the relay as `document` or `photo` (largest size) messages. A message with an attachment is content even without a caption; stickers, video notes and other media stay dropped. The relay downloads the file inline on the poll path (20 MB cap, ~30s) into `~/.agent-teams/telegram/inbox/<chat>-<msgid>/<sanitized name>` (dir 0700, file 0600; photos are `photo.jpg`) and appends one line to the body: `attachment: <document|photo><TAB><absolute path>` — the same `<kind><TAB><path>` shape as the live-test-review lines, opposite direction. On any failure the message is still delivered, with `[attachment unavailable: <reason>]` instead, because the poll offset has already advanced and a drop would be silent. Entries older than 7 days are pruned at relay start and before each download, so a path is a short-lived local copy, not an archive.
