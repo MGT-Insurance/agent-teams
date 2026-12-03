@@ -5,11 +5,14 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/mgt-insurance/agent-teams/internal/cli"
+	"github.com/mgt-insurance/agent-teams/internal/initiative"
 	"github.com/mgt-insurance/agent-teams/internal/po"
 )
 
@@ -107,8 +110,36 @@ func poStartupRun(ctx *cli.Context, c *poStartupKong) error {
 	if b.Len() > poStartupLimit {
 		return fmt.Errorf("ateam po startup: output is %d bytes, over the %d-byte limit; condense the PO learnings", b.Len(), poStartupLimit)
 	}
-	_, err = io.WriteString(ctx.Stdout, b.String())
-	return err
+	if _, err = io.WriteString(ctx.Stdout, b.String()); err != nil {
+		return err
+	}
+	if werr := poWriteSessionMarker(ctx.Home, c); werr != nil {
+		fmt.Fprintf(ctx.Stderr, "ateam po startup: warning: fence marker not written: %v\n", werr)
+	}
+	return nil
+}
+
+// poSessionIDRe is the session id shape a marker file name may take; the hook
+// applies the same check, so an id that fails it can never name a path.
+var poSessionIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+
+// poWriteSessionMarker writes $ATH/po-sessions/<CLAUDE_CODE_SESSION_ID>, the
+// file block-po-never.sh keys on (contract item 8). No session id in the
+// environment means this is not a Claude session: nothing is written.
+func poWriteSessionMarker(home string, c *poStartupKong) error {
+	sid := os.Getenv("CLAUDE_CODE_SESSION_ID")
+	if !poSessionIDRe.MatchString(sid) {
+		return nil
+	}
+	charter, err := filepath.Abs(c.Charter)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(home, initiative.POSessionsDir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, sid), []byte("charter: "+charter+"\narea: "+c.Area+"\n"), 0o644)
 }
 
 // poStartupCharter reads and validates the charter and returns its section

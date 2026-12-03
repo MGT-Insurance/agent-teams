@@ -202,3 +202,33 @@ func TestPoStartup_CharterRequired(t *testing.T) {
 		t.Fatalf("err %v, out %q", err, out.String())
 	}
 }
+
+func TestPoStartup_WritesSessionMarker(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "sess-abc_123")
+	m, charter := poStartupFixture(t)
+	ctx, _, _ := hostedLedgerCtx(t, m)
+	if err := poStartupRun(ctx, &poStartupKong{Area: "quoting", Charter: charter}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(ctx.Home, "po-sessions", "sess-abc_123"))
+	if err != nil {
+		t.Fatalf("marker not written: %v", err)
+	}
+	if want := "charter: " + charter + "\narea: quoting\n"; string(data) != want {
+		t.Fatalf("marker = %q, want %q", data, want)
+	}
+}
+
+func TestPoStartup_NoSessionEnvWritesNoMarker(t *testing.T) {
+	for _, sid := range []string{"", "../escape", "has space"} {
+		t.Setenv("CLAUDE_CODE_SESSION_ID", sid)
+		m, charter := poStartupFixture(t)
+		ctx, _, _ := hostedLedgerCtx(t, m)
+		if err := poStartupRun(ctx, &poStartupKong{Area: "quoting", Charter: charter}); err != nil {
+			t.Fatalf("sid %q: %v", sid, err)
+		}
+		if _, err := os.Stat(filepath.Join(ctx.Home, "po-sessions")); !os.IsNotExist(err) {
+			t.Fatalf("sid %q: po-sessions exists (err=%v)", sid, err)
+		}
+	}
+}
