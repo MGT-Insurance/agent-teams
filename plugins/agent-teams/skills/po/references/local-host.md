@@ -65,7 +65,7 @@ New plan or PR, and worth a view: form it. Local mode has no PR comment path yet
 The closed list in SKILL.md applies, with these local changes.
 
 - `ateam po state` records, `ateam steward ledger record/stats/recall --persona po-<area>`, `ateam learn po` and `ateam learn po-<area>`.
-- Mail, always `ateam mail send <handle> --sender po-<area> --body ...`. In the loop you mail only the steward (handle `steward`). You never mail a DRI's initiative. Another PO is reachable as `po-<other-area>` when two areas overlap.
+- Mail, always `ateam mail send <handle> --sender po-<area> --file <tmpfile>`, with the body written to a temp file first so the fence never reads the body as a command. In the loop you mail only the steward (handle `steward`). You never mail a DRI's initiative. Another PO is reachable as `po-<other-area>` when two areas overlap.
 - A proposal to the steward uses the exact format in [proposals.md](proposals.md). The first line is `kind: po-proposal`. Send it with `--sender po-<area>`. The steward replies to that handle with `kind: po-launched` or `kind: po-message`.
 - No Telegram topic. Anything for Eric goes in a mail to the steward, who brings it to him.
 - No PR comments and no PR reviews yet. Your view of a PR goes in your state and, when it matters, in a mail to the steward.
