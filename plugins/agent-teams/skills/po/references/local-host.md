@@ -39,7 +39,7 @@ List open initiatives with `ateam list-json`. Judge only the ones with no `po:<a
 Skip an initiative when any of these holds:
 
 - It carries a `po-area` field. It is a PO host, yours or another PO's.
-- It has no `repo` field, or its repo is not in your charter `repos`. A charter repo is `owner/name`; an initiative repo is a local path. Compare `git -C <repo> remote get-url origin`, normalized to `owner/name`.
+- It has no `repo` field, or its repo is not in your charter `repos`. Never compare the raw strings: an initiative `repo` is a local path (`/Users/erlloyd/Code/cardtable2`) and a charter repo is `owner/name` (`erlloyd/cardtable2`), so they never match. Run `git -C <repo> remote get-url origin`, strip a leading `git@github.com:` or `https://github.com/` and a trailing `.git`, lowercase it, then compare to the charter list. `git@github.com:erlloyd/cardtable2.git` becomes `erlloyd/cardtable2`. If the command fails, skip the initiative.
 - It has a hosted `where:` line. Hosted work belongs to Dispatcher, never to a local PO.
 
 For the rest, apply the fit rules in SKILL.md and record the claim:
