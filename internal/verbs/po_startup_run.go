@@ -50,6 +50,9 @@ func poStartupRun(ctx *cli.Context, c *poStartupKong) error {
 	if strings.TrimSpace(c.Charter) == "" {
 		return cli.Usagef("ateam po startup: --charter <path> is required (the instance's charter file)")
 	}
+	if os.Getenv("ATEAM_ROLE") != "po" {
+		return cli.Usagef("ateam po startup: refused: ATEAM_ROLE is not po; only a PO session launched by `ateam po start` may run it")
+	}
 	store, err := poStateStoreOf(ctx, "startup")
 	if err != nil {
 		return fmt.Errorf("ateam po startup: %w", err)
@@ -110,13 +113,11 @@ func poStartupRun(ctx *cli.Context, c *poStartupKong) error {
 	if b.Len() > poStartupLimit {
 		return fmt.Errorf("ateam po startup: output is %d bytes, over the %d-byte limit; condense the PO learnings", b.Len(), poStartupLimit)
 	}
-	if _, err = io.WriteString(ctx.Stdout, b.String()); err != nil {
-		return err
-	}
 	if werr := poWriteSessionMarker(ctx.Home, c); werr != nil {
-		fmt.Fprintf(ctx.Stderr, "ateam po startup: warning: fence marker not written: %v\n", werr)
+		return fmt.Errorf("ateam po startup: po fence NOT active: %w", werr)
 	}
-	return nil
+	_, err = io.WriteString(ctx.Stdout, b.String())
+	return err
 }
 
 // poSessionIDRe is the session id shape a marker file name may take; the hook
@@ -124,12 +125,12 @@ func poStartupRun(ctx *cli.Context, c *poStartupKong) error {
 var poSessionIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
 // poWriteSessionMarker writes $ATH/po-sessions/<CLAUDE_CODE_SESSION_ID>, the
-// file block-po-never.sh keys on (contract item 8). No session id in the
-// environment means this is not a Claude session: nothing is written.
+// file block-po-never.sh keys on (contract item 8). A missing or invalid
+// session id is an error: the fence cannot be armed without it.
 func poWriteSessionMarker(home string, c *poStartupKong) error {
 	sid := os.Getenv("CLAUDE_CODE_SESSION_ID")
 	if !poSessionIDRe.MatchString(sid) {
-		return nil
+		return fmt.Errorf("CLAUDE_CODE_SESSION_ID is empty or invalid (%q)", sid)
 	}
 	charter, err := filepath.Abs(c.Charter)
 	if err != nil {

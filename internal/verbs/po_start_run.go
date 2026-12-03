@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+	"unicode"
 
 	"github.com/mgt-insurance/agent-teams/internal/bd"
 	"github.com/mgt-insurance/agent-teams/internal/cli"
@@ -26,6 +28,9 @@ func poStartRun(ctx *cli.Context, c *poStartKong) error {
 	charter, err := filepath.Abs(c.Charter)
 	if err != nil {
 		return fmt.Errorf("ateam po start: %w", err)
+	}
+	if strings.IndexFunc(charter, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0 {
+		return cli.Usagef("ateam po start: charter path %q contains whitespace or control characters; move the charter to a plain path", charter)
 	}
 	data, err := os.ReadFile(charter)
 	if err != nil {
@@ -78,11 +83,14 @@ func poStartRun(ctx *cli.Context, c *poStartKong) error {
 	resume.ID = id
 	resume.Supersede = c.Supersede
 
+	if err := resume.Run(ctx); err != nil {
+		return err
+	}
 	fmt.Fprintf(ctx.Stdout, "po: %s\n", c.Area)
 	fmt.Fprintf(ctx.Stdout, "initiative_id: %s\n", id)
 	fmt.Fprintf(ctx.Stdout, "home: %s\n", poHome(ctx, c.Area))
 	fmt.Fprintf(ctx.Stdout, "handle: %s%s\n", initiative.POHandlePrefix, c.Area)
-	return resume.Run(ctx)
+	return nil
 }
 
 func poHome(ctx *cli.Context, area string) string {
