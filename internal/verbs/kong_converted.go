@@ -146,9 +146,21 @@ func (c *costKong) Run(ctx *cli.Context) error {
 	jobsDir := home + "/.claude/jobs"
 	projectsDir := home + "/.claude/projects"
 
-	report, err := cost.Attribute(c.ID, jobsDir, projectsDir)
+	worktree := ""
+	var since time.Time
+	if ctx.BD != nil {
+		if iss, err := bd.ShowIssue(ctx.BD, c.ID); err == nil {
+			worktree = initiative.Of(iss).Worktree
+			since, _ = cost.ParseCreatedAt(iss.CreatedAt)
+		}
+	}
+	cwd, _ := os.Getwd()
+	report, err := cost.AttributeWithFallback(c.ID, jobsDir, projectsDir, cwd, worktree, since)
 	if err != nil {
 		return fmt.Errorf("ateam cost: %w", err)
+	}
+	if report.DRISessions == 0 && worktree == "" {
+		fmt.Fprintln(ctx.Stderr, "hint: no DRI sessions found and the initiative's worktree could not be read from its bead, so the ~/.claude/projects fallback was not tried")
 	}
 
 	if c.JSON {
@@ -875,6 +887,8 @@ type closeKong struct {
 	Reason string `name:"reason"     help:"Close reason text."`
 	File   string `name:"file"       help:"Path to file containing close reason (takes precedence over --reason)."`
 
+	WithCost bool `name:"with-cost" help:"Append ' · est. cost ~$X (billed figure follows)' (token x published price, from local Claude data) to the close reason. Silently omitted when no usage is found."`
+
 	// runUpdateLocalMain is injected at registration time so tests can
 	// substitute a fake without exec'ing a real script. If nil,
 	// runLocalMainUpdate falls back to runUpdateLocalMainScript.
@@ -903,6 +917,14 @@ func (c *closeKong) Run(ctx *cli.Context) error {
 			return cli.Usagef("ateam close: file not found: %s", c.File)
 		}
 		reason = string(data)
+	}
+	if c.WithCost {
+		if suffix := closeCostSuffix(c.ID, initiative.Of(issue).Worktree, issue.CreatedAt); suffix != "" {
+			if reason == "" {
+				suffix = strings.TrimPrefix(suffix, " · ")
+			}
+			reason = strings.TrimRight(reason, "\n") + suffix
+		}
 	}
 
 	var out string
