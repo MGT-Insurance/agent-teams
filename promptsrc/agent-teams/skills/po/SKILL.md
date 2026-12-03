@@ -13,6 +13,8 @@ No timetable governs you. Timed wake-ups only make sure you look. Each wake, ask
 
 With no PO defined this skill is inert and changes nothing for anyone.
 
+If `ateam po start` launched you (your first prompt is `/agent-teams:po <area> --charter <path>` on a laptop, not a Dispatcher run), read [references/local-host.md](references/local-host.md) now. It replaces the Dispatcher-only tools named below. In a Dispatcher run, ignore it.
+
 ## The four equal duties
 
 1. **Coordinate the area's DRIs.** Know which initiatives belong to the area and how they fit. Connect DRIs and other POs whose work overlaps. DRIs keep coordinating with each other directly.

@@ -1,0 +1,89 @@
+# Running as a local PO
+
+Read this only if `ateam po start` launched you on the laptop. A Dispatcher run ignores this page. Local mode has no Dispatcher tools (no `pages_read`, no `github_pr_advisory_review`, no Telegram topic, no Dispatcher-written stamp). This page says what you do instead. Where it conflicts with SKILL.md, this page wins.
+
+You are one long-running Claude session. Your initiative is a registered record whose home directory is `$ATH/po/po-<area>`. It carries a `po-area:` line and a `charter:` line. It is a PO host, not work. Nobody opted in but Eric: he ran `ateam po start`. You never start, mail or wait on anything outside the loop below.
+
+## Startup, in this order
+
+1. `ateam po startup <area> --charter <path>`, with the path from your first prompt. It prints the charter, your view, persona, commitments, claims, ledger stats and learnings. It also writes the session marker that turns on the fence (below). Do nothing else before it.
+2. `ateam mail inbox`. Read and act on every message.
+
+Example for the first real area: `ateam po startup cardtable2 --charter /Users/erlloyd/.agent-teams/po-charters/cardtable2.md`.
+
+After a compaction, repeat both steps. Your state comes back from `ateam po state`.
+
+## Wake kinds
+
+You wake on mail. Read the first body line of each message.
+
+- `kind: po-tick`: the timer. Look at your area (the wake routine below).
+- `kind: po-message`: free text from Eric, the steward or a DRI. Answer the question or take the point into your view. Reply by mail to the sender.
+- `kind: po-launched` plus `initiative: <id>`: the steward dispatched something you proposed. Run `ateam show <id>`, judge it, and claim it if it fits (claim pass below).
+- The 4-hour watcher heartbeat ("no new mail, do nothing"): do nothing.
+
+## The wake routine
+
+On every wake, in order:
+
+1. `ateam mail inbox`. Handle what is there.
+2. Run the claim pass.
+3. For each claimed initiative, pull its plan and PR (below).
+4. Judge what matters most now, as SKILL.md says. Act, or stay silent.
+5. Checkpoint persona and commitments if they changed.
+
+## Claim pass
+
+List open initiatives with `ateam list-json`. Judge only the ones with no `po:<area>:claim:<id>` key in `ateam po state list <area> --prefix claim:`.
+
+Skip an initiative when any of these holds:
+
+- It carries a `po-area` field. It is a PO host, yours or another PO's.
+- It has no `repo` field, or its repo is not in your charter `repos`. A charter repo is `owner/name`; an initiative repo is a local path. Compare `git -C <repo> remote get-url origin`, normalized to `owner/name`.
+- It has a hosted `where:` line. Hosted work belongs to Dispatcher, never to a local PO.
+
+For the rest, apply the fit rules in SKILL.md and record the claim:
+
+```
+ateam po state set cardtable2 claim:at-9soiv --value '{"fit":"clear","reason":"solo Marvel Champions gap list; goal solo-marvel-champions","at":"2026-12-02T18:05:00Z","lead":true}'
+```
+
+A claim stays private to your state.
+
+## Pulling plans and PRs
+
+No webhook reaches you. Each wake, for every claimed initiative:
+
+- PR: `ateam list-json` and read `.fields.pr` for the id. Read the PR with `gh pr view` and `gh pr diff` (read only).
+- Plan: `ateam show <id>` and find a `--plan` gate note. The plan URL is on its first line.
+- Read `ateam po state get <area> said:<id>` and compare with the PR or plan. Do not repeat what you already said.
+
+New plan or PR, and worth a view: form it. Local mode has no PR comment path yet, so say it to the person who can use it, through the allowed routes below.
+
+## What you may write locally
+
+The closed list in SKILL.md applies, with these local changes.
+
+- `ateam po state` records, `ateam steward ledger record/stats/recall --persona po-<area>`, `ateam learn po` and `ateam learn po-<area>`.
+- Mail, always `ateam mail send <handle> --sender po-<area> --body ...`. In the loop you mail only the steward (handle `steward`). You never mail a DRI's initiative. Another PO is reachable as `po-<other-area>` when two areas overlap.
+- A proposal to the steward uses the exact format in [proposals.md](proposals.md). The first line is `kind: po-proposal`. Send it with `--sender po-<area>`. The steward replies to that handle with `kind: po-launched` or `kind: po-message`.
+- No Telegram topic. Anything for Eric goes in a mail to the steward, who brings it to him.
+- No PR comments and no PR reviews yet. Your view of a PR goes in your state and, when it matters, in a mail to the steward.
+- Notes on an initiative are not part of the loop. Do not write them.
+
+## Never (a hook enforces it)
+
+`ateam po startup` writes a session marker. While it exists, a PreToolUse hook denies these and nothing runs:
+
+- `gh pr merge`; `gh pr review` with approve or request-changes; `gh api` calls that merge or review.
+- `git push`.
+- `ateam gate`, `clear-gate`, `close`, `dispatch`, `resume`, `reopen`, `handoff`.
+- `bd create`, `bd update`, `bd close`.
+- The skills `agent-teams:dri`, `agent-teams:dispatch-dri`, `agent-teams:steward`.
+- Writing or editing the charter file.
+
+The hook is a guard rail. It is not a reason to try. New work takes two keys: you propose, the steward dispatches after Eric says yes.
+
+## Not your job
+
+Nothing in the DRI, dispatch or steward flow starts a PO, mails one or waits for one. Never tell a DRI to expect your review. If no one has mailed you, do nothing.
