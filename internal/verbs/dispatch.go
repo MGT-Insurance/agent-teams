@@ -913,8 +913,14 @@ func (c *resumeKong) Run(ctx *cli.Context) error {
 		launchErr = c.launchRaw(ctx, dir, "/agent-teams:review-pr "+c.ID, "sonnet", "", "dri", c.ID)
 	} else if area, charter, ok := initiative.PO(issue); ok {
 		// Local PO host (internal/po/doc.go section 9 item 5): a PO-shaped
-		// initiative relaunches the po skill, role po, default model.
-		launchErr = c.launchRaw(ctx, dir, "/agent-teams:po "+area+" --charter "+charter, "", "", "po", c.ID)
+		// initiative relaunches the po skill, role po, on the same configured
+		// model slot a DRI gets (claude_dri_model). No advisor for a PO, so
+		// use_advisors does not apply; a config read error is propagated.
+		poModel, _, err := workspaceconfig.ClaudeDriModel(ctx.Home)
+		if err != nil {
+			return err
+		}
+		launchErr = c.launchRaw(ctx, dir, "/agent-teams:po "+area+" --charter "+charter, poModel, "", "po", c.ID)
 	} else {
 		launchErr = c.launch(ctx, dir, c.ID, "dri", c.ID)
 	}

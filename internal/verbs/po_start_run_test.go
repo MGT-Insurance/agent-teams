@@ -186,3 +186,41 @@ func contains(ss []string, s string) bool {
 	}
 	return false
 }
+
+// A PO launches on the same model slot a DRI gets: config.toml's
+// claude_dri_model when set, else the shared default — never a PO-only pin.
+func TestResume_POLaunchUsesConfiguredDriModel(t *testing.T) {
+	dir := t.TempDir()
+	desc := "worktree: " + dir + "\npo-area: quoting\ncharter: /c/quoting.md\n"
+	modelFor := func(config string) string {
+		fbd := &fakeBD{runFn: func(args ...string) (string, error) {
+			raw, _ := json.Marshal([]bd.Issue{{ID: "at-r1", Status: "open", Description: desc}})
+			return string(raw), nil
+		}}
+		home := t.TempDir()
+		if config != "" {
+			if err := os.WriteFile(filepath.Join(home, "config.toml"), []byte(config), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ctx, _, _ := makeCtx(fbd, home)
+		var model string
+		cmd := &resumeKong{
+			ID: "at-r1",
+			launchRaw: func(_ *cli.Context, _, _, m, _, _, _ string) error {
+				model = m
+				return nil
+			},
+		}
+		if err := cmd.Run(ctx); err != nil {
+			t.Fatal(err)
+		}
+		return model
+	}
+	if got := modelFor("claude_dri_model = \"opus\"\n"); got != "opus" {
+		t.Errorf("configured: PO model = %q, want opus", got)
+	}
+	if got := modelFor(""); got != driDefaultModel {
+		t.Errorf("absent: PO model = %q, want %q", got, driDefaultModel)
+	}
+}
