@@ -36,6 +36,7 @@ func newTestTelegram(t *testing.T, srv *httptest.Server, chatID string) *Telegra
 		httpClient: realHTTPClient{&http.Client{}},
 		baseURL:    srv.URL,
 		logOut:     io.Discard,
+		inboxRoot:  filepath.Join(t.TempDir(), "inbox"),
 	}
 	return tg
 }
@@ -1290,14 +1291,14 @@ func TestReceive_MessageBody_MediaPlaceholders(t *testing.T) {
 				"photo":   []map[string]any{{"file_id": "AAA", "width": 100, "height": 100}},
 				"caption": "beach sunset",
 			}),
-			want: "[photo] beach sunset",
+			want: "[photo] beach sunset\n[attachment unavailable: getFile: HTTP 404]",
 		},
 		{
-			name: "bare photo without caption drops",
+			name: "bare photo without caption forwards with attachment-unavailable note (getFile 404s here)",
 			msg: baseMsg(15, map[string]any{
 				"photo": []map[string]any{{"file_id": "III", "width": 100, "height": 100}},
 			}),
-			wantDrop: true,
+			want: "[photo]\n[attachment unavailable: getFile: HTTP 404]",
 		},
 		{
 			name:     "bare voice note drops (no caption)",
@@ -1305,11 +1306,11 @@ func TestReceive_MessageBody_MediaPlaceholders(t *testing.T) {
 			wantDrop: true,
 		},
 		{
-			name: "bare document with file_name drops (no caption)",
+			name: "bare document with file_name forwards with attachment-unavailable note (getFile 404s here)",
 			msg: baseMsg(6, map[string]any{
 				"document": map[string]any{"file_id": "CCC", "file_name": "report.pdf"},
 			}),
-			wantDrop: true,
+			want: "[document: report.pdf]\n[attachment unavailable: getFile: HTTP 404]",
 		},
 		{
 			name: "bare animation drops (no caption; animation checked before document — GIF sends both)",
@@ -2657,8 +2658,8 @@ func TestReceive_AllowlistedDMWithCaptionNoText_Forwards(t *testing.T) {
 	if !received[0].Direct {
 		t.Error("Direct: got false, want true")
 	}
-	if received[0].Text != "[photo] beach sunset" {
-		t.Errorf("Text: got %q, want %q", received[0].Text, "[photo] beach sunset")
+	if want := "[photo] beach sunset\n[attachment unavailable: getFile: HTTP 404]"; received[0].Text != want {
+		t.Errorf("Text: got %q, want %q", received[0].Text, want)
 	}
 }
 
@@ -3321,5 +3322,250 @@ func TestReceive_StartupConfigLine_ContainsChatIDNotToken(t *testing.T) {
 	}
 	if strings.Contains(got, fakeToken) {
 		t.Fatalf("startup config line leaked the bot token: %s", got)
+	}
+}
+
+// ── inbound attachments ──────────────────────────────────────────────────────
+
+// receiveOne drives Receive with one group message (merged over a topic-message
+// base) against a server that also answers getFile/file downloads via files
+// (file_id -> bytes), and returns the single delivered reply.
+func receiveOne(t *testing.T, tg *Telegram, srv *httptest.Server, extra map[string]any) transport.Reply {
+	t.Helper()
+	tg.baseURL = srv.URL
+	var got []transport.Reply
+	_ = tg.Receive(func(r transport.Reply) error {
+		got = append(got, r)
+		return fmt.Errorf("stop")
+	})
+	if len(got) != 1 {
+		t.Fatalf("got %d replies, want 1", len(got))
+	}
+	return got[0]
+}
+
+// newFileServer serves getUpdates (one update, then empty), getFile for the ids
+// in files, and /file/bot<token>/<id> downloads. getFile for an id absent from
+// files answers ok:false.
+func newFileServer(t *testing.T, msg map[string]any, files map[string]string, getFileSize int64) *httptest.Server {
+	t.Helper()
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/getUpdates"):
+			calls++
+			if calls == 1 {
+				jsonResponse(w, 200, map[string]any{"ok": true, "result": []map[string]any{{"update_id": 1, "message": msg}}})
+			} else {
+				jsonResponse(w, 200, map[string]any{"ok": true, "result": []any{}})
+			}
+		case strings.HasSuffix(r.URL.Path, "/getFile"):
+			id := r.URL.Query().Get("file_id")
+			if _, ok := files[id]; !ok {
+				jsonResponse(w, 400, map[string]any{"ok": false, "description": "Bad Request: wrong file_id"})
+				return
+			}
+			res := map[string]any{"file_path": "docs/" + id}
+			if getFileSize > 0 {
+				res["file_size"] = getFileSize
+			}
+			jsonResponse(w, 200, map[string]any{"ok": true, "result": res})
+		case strings.Contains(r.URL.Path, "/file/bot"):
+			id := strings.TrimPrefix(r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:], "")
+			if body, ok := files[id]; ok {
+				_, _ = io.WriteString(w, body)
+				return
+			}
+			http.Error(w, "gone", 500)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func attMsg(extra map[string]any) map[string]any {
+	m := map[string]any{
+		"message_id":        42,
+		"message_thread_id": 5,
+		"is_topic_message":  true,
+		"chat":              map[string]any{"id": -100111222333},
+	}
+	for k, v := range extra {
+		m[k] = v
+	}
+	return m
+}
+
+func TestReceive_UncaptionedDocumentDownloaded(t *testing.T) {
+	msg := attMsg(map[string]any{"document": map[string]any{"file_id": "d1", "file_name": "report.pdf", "file_size": 5}})
+	srv := newFileServer(t, msg, map[string]string{"d1": "hello"}, 0)
+	tg := newTestTelegram(t, srv, "-100111222333")
+
+	r := receiveOne(t, tg, srv, nil)
+
+	wantPath := filepath.Join(tg.inboxRoot, "-100111222333-42", "report.pdf")
+	wantPath, _ = filepath.Abs(wantPath)
+	if want := "[document: report.pdf]\nattachment: document\t" + wantPath; r.Text != want {
+		t.Fatalf("Text = %q, want %q", r.Text, want)
+	}
+	b, err := os.ReadFile(wantPath)
+	if err != nil || string(b) != "hello" {
+		t.Fatalf("file content = %q, err %v", b, err)
+	}
+	if fi, _ := os.Stat(wantPath); fi.Mode().Perm() != 0o600 {
+		t.Errorf("file mode = %v, want 0600", fi.Mode().Perm())
+	}
+	if fi, _ := os.Stat(filepath.Dir(wantPath)); fi.Mode().Perm() != 0o700 {
+		t.Errorf("dir mode = %v, want 0700", fi.Mode().Perm())
+	}
+}
+
+func TestReceive_PhotoPicksLargestSize(t *testing.T) {
+	msg := attMsg(map[string]any{"photo": []map[string]any{
+		{"file_id": "small", "width": 90, "height": 90, "file_size": 10},
+		{"file_id": "big", "width": 1280, "height": 960, "file_size": 99},
+		{"file_id": "mid", "width": 320, "height": 240, "file_size": 50},
+	}})
+	srv := newFileServer(t, msg, map[string]string{"small": "S", "big": "BIG", "mid": "M"}, 0)
+	tg := newTestTelegram(t, srv, "-100111222333")
+
+	r := receiveOne(t, tg, srv, nil)
+
+	path := strings.TrimPrefix(r.Text[strings.Index(r.Text, "\t")+1:], "")
+	if !strings.HasSuffix(path, "photo.jpg") {
+		t.Fatalf("path %q does not end in photo.jpg; text %q", path, r.Text)
+	}
+	if b, _ := os.ReadFile(path); string(b) != "BIG" {
+		t.Errorf("downloaded %q, want the largest size (BIG)", b)
+	}
+}
+
+func TestReceive_OversizeSkippedWithUnavailableNote(t *testing.T) {
+	msg := attMsg(map[string]any{"document": map[string]any{"file_id": "d1", "file_name": "huge.bin", "file_size": maxAttachmentBytes + 1}})
+	srv := newFileServer(t, msg, map[string]string{"d1": "x"}, 0)
+	tg := newTestTelegram(t, srv, "-100111222333")
+
+	r := receiveOne(t, tg, srv, nil)
+
+	if !strings.Contains(r.Text, "[attachment unavailable: file too large") || strings.Contains(r.Text, "attachment: document") {
+		t.Errorf("Text = %q", r.Text)
+	}
+	if entries, _ := os.ReadDir(tg.inboxRoot); len(entries) != 0 {
+		t.Errorf("oversize file must not create inbox entries, got %v", entries)
+	}
+}
+
+func TestReceive_DownloadFailureStillDeliversAndNeverLeaksToken(t *testing.T) {
+	msg := attMsg(map[string]any{"document": map[string]any{"file_id": "d1", "file_name": "a.txt"}})
+	// d1 is absent from files, so getFile answers ok:false.
+	srv := newFileServer(t, msg, map[string]string{}, 0)
+	tg := newTestTelegram(t, srv, "-100111222333")
+	tg.token = "SECRET-TOKEN-123"
+	var logBuf bytes.Buffer
+	tg.logOut = &logBuf
+
+	r := receiveOne(t, tg, srv, nil)
+	if !strings.Contains(r.Text, "[attachment unavailable: getFile: Bad Request: wrong file_id]") {
+		t.Errorf("Text = %q", r.Text)
+	}
+
+	// Transport-level failure on the file GET: the *url.Error embeds the full
+	// URL (token included); it must be stripped.
+	dead := httptest.NewServer(http.NotFoundHandler())
+	dead.Close()
+	tg2 := newTestTelegram(t, dead, "-100111222333")
+	tg2.token = "SECRET-TOKEN-123"
+	line := tg2.attachmentLine(&message{MessageID: 1, Chat: chat{ID: 1}, Document: &document{FileID: "d1"}}, "document")
+	if !strings.HasPrefix(line, "[attachment unavailable: ") {
+		t.Fatalf("line = %q", line)
+	}
+	for _, s := range []string{r.Text, logBuf.String(), line} {
+		if strings.Contains(s, "SECRET-TOKEN-123") {
+			t.Errorf("token leaked: %q", s)
+		}
+	}
+}
+
+func TestSanitizeFileName_Hostile(t *testing.T) {
+	for _, tt := range []struct{ in, want string }{
+		{"../../x", "x"},
+		{`..\..\win.txt`, "win.txt"},
+		{"a/b/c.pdf", "c.pdf"},
+		{"re\x00p\x07o\nrt.pdf", "report.pdf"},
+		{"..", "document"},
+		{"", "document"},
+		{"\x01\x02", "document"},
+		{strings.Repeat("é", 200) + ".pdf", strings.Repeat("é", 50)},
+	} {
+		got := sanitizeFileName(tt.in, "document")
+		if tt.in != strings.Repeat("é", 200)+".pdf" && got != tt.want {
+			t.Errorf("sanitizeFileName(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+		if len(got) > maxAttachmentNameLen || !utf8.ValidString(got) {
+			t.Errorf("sanitizeFileName(%q) = %q: too long or invalid UTF-8", tt.in, got)
+		}
+	}
+}
+
+func TestReceive_HostileFileNameStaysInsideMessageDir(t *testing.T) {
+	msg := attMsg(map[string]any{"document": map[string]any{"file_id": "d1", "file_name": "../../evil\x07.sh"}})
+	srv := newFileServer(t, msg, map[string]string{"d1": "x"}, 0)
+	tg := newTestTelegram(t, srv, "-100111222333")
+
+	r := receiveOne(t, tg, srv, nil)
+
+	path := r.Text[strings.LastIndex(r.Text, "\t")+1:]
+	dir, _ := filepath.Abs(filepath.Join(tg.inboxRoot, "-100111222333-42"))
+	if filepath.Dir(path) != dir || filepath.Base(path) != "evil.sh" {
+		t.Errorf("path = %q, want evil.sh directly inside %q", path, dir)
+	}
+}
+
+func TestPruneInbox_RemovesOldKeepsFresh(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "inbox")
+	old, fresh := filepath.Join(root, "1-1"), filepath.Join(root, "1-2")
+	for _, d := range []string{old, fresh} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d, "f"), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	past := time.Now().Add(-8 * 24 * time.Hour)
+	if err := os.Chtimes(old, past, past); err != nil {
+		t.Fatal(err)
+	}
+	tg := &Telegram{inboxRoot: root, logOut: io.Discard}
+
+	tg.pruneInbox()
+
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Errorf("8-day-old entry still present (err %v)", err)
+	}
+	if _, err := os.Stat(fresh); err != nil {
+		t.Errorf("fresh entry removed: %v", err)
+	}
+}
+
+func TestReceive_StickerAndVideoNoteStillDropped(t *testing.T) {
+	for _, extra := range []map[string]any{
+		{"sticker": map[string]any{"emoji": "x"}},
+		{"video_note": map[string]any{"file_id": "v"}},
+		{"animation": map[string]any{"file_id": "g"}, "document": map[string]any{"file_id": "g", "file_name": "g.mp4"}},
+	} {
+		if !isContentLess(&message{}) {
+			t.Fatal("empty message must be content-less")
+		}
+		var m message
+		b, _ := json.Marshal(extra)
+		if err := json.Unmarshal(b, &m); err != nil {
+			t.Fatal(err)
+		}
+		if !isContentLess(&m) {
+			t.Errorf("%v must remain content-less", extra)
+		}
 	}
 }
