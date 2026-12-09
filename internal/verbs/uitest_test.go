@@ -621,7 +621,7 @@ func TestUITest_RegisteredWithFrozenFlags(t *testing.T) {
 	if got := kctx.Command(); got != "ui-test file" {
 		t.Errorf("command = %q", got)
 	}
-	kctx, err = parser.Parse([]string{"live-test", "file", "--worktree", "/wt", "--scope", "mithril", "--items-file", "/i.md", "--job", "api-test"})
+	kctx, err = parser.Parse([]string{"live-test", "file", "--worktree", "/wt", "--scope", "mithril", "--items-file", "/i.md", "--job", "api-test", "--target", "main"})
 	if err != nil {
 		t.Fatal(err)
 	}
