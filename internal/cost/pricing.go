@@ -49,6 +49,10 @@ var priceTable = map[string]modelRates{
 // lookup finds the rates for model by prefix-matching priceTable keys.
 // Returns the rates and true when found, zero value and false otherwise.
 func lookup(model string) (modelRates, bool) {
+	// Cloud transcripts carry a provider-qualified id ("anthropic/claude-...").
+	if i := strings.Index(model, "/"); i >= 0 {
+		model = model[i+1:]
+	}
 	for key, rates := range priceTable {
 		if strings.HasPrefix(model, key) {
 			return rates, true

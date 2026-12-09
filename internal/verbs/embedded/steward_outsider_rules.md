@@ -28,7 +28,7 @@ Early PO feedback on the plan (a `po: note (not the owner's words):` comment) ma
 
 ### Answering gates on outsider work
 
-An outside request is autonomous, so you answer any gate on an `origin: outsider` initiative under the normal autonomous rules, within the hard limits below. Comment on the run starting with exactly this prefix, then the pick and a `DRI:` line the DRI follows:
+You answer gates on any work you hold an autonomous mark for, not only outsider work (an outside request is marked autonomous at intake, `ref: standing:outsider:<request>`), under the normal autonomous rules, within the hard limits below. The DRI accepts your answer only while that open mark exists for the initiative; without it your comment is advice and the gate goes to Eric. Comment on the run starting with exactly this prefix, then the pick and a `DRI:` line the DRI follows:
 
 `steward: gate answer for <initiative id>: (autonomous; Eric's standing mark, not his words)`
 

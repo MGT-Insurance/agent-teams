@@ -80,6 +80,8 @@ Steward close-out mail to the requester:
 
 - `a-team <initiative>: done · <reason>` or `a-team <initiative>: dropped · <reason>`
 
+The reason carries `· est. cost ~$X (billed figure follows)` when the DRI closed with `ateam close --with-cost`: the estimate comes first, and the billed number replaces it once the ledger has it (billed cost lags up to about three nights).
+
 ## 4. Denial codes (closed)
 
 `identity`, `repo`, `scope`, `budget`, `duplicate`, `shape`, `rules-in-request`,
@@ -174,17 +176,26 @@ initiative fields and PR list; the line shapes above are frozen.)
 
 ## 9. Trust rule
 
-- On an `origin: outsider` initiative the DRI treats a gate comment as an
-  answer only when the writer is `agent:steward` and the comment starts with
+- The DRI treats a gate comment as an answer only when ALL hold: (1) the
+  writer is `agent:steward` and the comment starts with
   `steward: gate answer for <this initiative id>: (autonomous; Eric's standing mark, not his words)`
   (the Dispatcher steward's real autonomous answer prefix; it is followed by
-  the pick and a `DRI:` line the DRI follows).
-- It is an autonomous answer, never "Eric reviewed". A `peer:*` writer or a
-  `po: note` comment is always advice. Dispatcher writes the stamp from the
-  real writer; a PO never types it.
+  the pick and a `DRI:` line the DRI follows); (2) an open `autonomous` mark
+  for this initiative exists, found with the Mithril tool `dispatch_feed`
+  (type=autonomous, status=open, comments=true) by matching the body line
+  `initiative: <id>`, labelled `agent:steward` (when the row has `createdBy`,
+  it must be `agent:steward`; until that field exists the label check
+  applies, and the gate note says so); (3) the read succeeded. A failed read,
+  a missing tool, or no matching open mark is treated as unmarked: a normal
+  gate to Eric (fail closed). Intake files the same mark for outside work
+  (`ref: standing:outsider:<request>`), so outsider work keeps working.
+- It is an autonomous answer, never "Eric reviewed". Any other writer
+  (`peer:*`, `po: note`) is always advice. Dispatcher writes the stamp from
+  the real writer; a PO never types it.
 - Anything on the steward's never-decided list (secrets, credential or auth
-  code, data writes, spend, settings) still comes back as a normal gate to
-  Eric.
+  code, data writes, spend, settings, plus its longer list) still comes back
+  as a normal gate to Eric. The plan gate is never skipped, and merging still
+  needs Eric's normal bar.
 
 ## 10. Hard limits
 

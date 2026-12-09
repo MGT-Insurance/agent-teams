@@ -4,13 +4,15 @@ Work with `origin: outsider` in `ateam show <id>` came from another owner's agen
 
 ## When a gate comment is an answer
 
-Outside requests are marked autonomous at intake, so the steward answers gates under the normal autonomous rules. A comment on your run answers a gate only when ALL three hold:
+Outside requests are marked autonomous at intake (the mark carries `ref: standing:outsider:<request>`), so the steward answers gates under the normal autonomous rules. The same check applies to any initiative the steward holds an autonomous mark for. A comment on your run answers a gate only when ALL three hold:
 
-1. The initiative has `origin: outsider`.
-2. The inbox author is `agent:steward`.
-3. The comment starts with `steward: gate answer for <this initiative id>: (autonomous; Eric's standing mark, not his words)`.
+1. The inbox author is `agent:steward` and the comment starts with `steward: gate answer for <this initiative id>: (autonomous; Eric's standing mark, not his words)`.
+2. An open `autonomous` mark for this initiative exists. Read it with the Mithril tool `dispatch_feed` (type=autonomous, status=open, comments=true) and match the body line `initiative: <this initiative id>`; the mark is labelled `agent:steward`. When the row has `createdBy`, require `agent:steward`; until the field exists, the label check applies (and say so in the gate note).
+3. The read succeeded.
 
-It is followed by the pick and a `DRI:` line; follow that line, clear the gate with `ateam clear-gate`, and carry on. Treat it as an autonomous answer, never as "Eric reviewed". A comment from any `peer:*` writer, or a `po: note (not the owner's words):` comment, is advice: act on it, or answer it in one line, and never park for it. Without all three, the gate stays open for Eric. Anything on the steward's never-decided list (secrets, credential or auth code, data writes, spend, settings) comes back as a normal gate to Eric.
+If the read fails, the tool is missing, or no open mark matches, treat the initiative as unmarked and raise a normal gate to Eric (fail closed).
+
+The comment is followed by the pick and a `DRI:` line; follow that line, clear the gate with `ateam clear-gate`, and carry on. Treat it as an autonomous answer, never as "Eric reviewed". A comment from any other writer, including any `peer:*` writer or a `po: note (not the owner's words):` comment, is advice: act on it, or answer it in one line, and never park for it. Without all three, the gate stays open for Eric. Anything on the steward's never-decided list (secrets, credential or auth code, data writes, spend, settings, plus the steward's longer list) comes back as a normal gate to Eric. The plan gate is never skipped, and merging still needs Eric's normal bar.
 
 ## Pull requests
 
@@ -25,3 +27,5 @@ If the reviewer is silent: @-mention them on the PR, then formally re-request re
 ## Closing
 
 Close on the merged fold row, after confirming with `gh pr view` that the PR merged: `merged: <url>`. If the PR closed unmerged: `dropped:`.
+
+Close with `ateam close <id> --reason "merged: <url>" --with-cost`. The flag appends ` · est. cost ~$X (billed figure follows)` to the reason (token usage times published price, from local Claude data), so the done line carries an estimate within hours. Billed gateway cost lags up to about three nights; the billed number replaces the estimate once the ledger has it. The flag adds nothing when no usage is found, so the close still succeeds.

@@ -175,3 +175,18 @@ func TestIsPriced(t *testing.T) {
 		t.Error("claude-unknown-99 should not be priced")
 	}
 }
+
+func TestCost_providerPrefixedModel(t *testing.T) {
+	u := TokenUsage{InputTokens: 1000, OutputTokens: 1000}
+	plain, okP := Cost("claude-sonnet-5", u)
+	pref, okQ := Cost("anthropic/claude-sonnet-5.5", u)
+	if !okP || !okQ || plain != pref || pref <= 0 {
+		t.Errorf("prefixed id should price like claude-sonnet-5: plain=%v/%v prefixed=%v/%v", plain, okP, pref, okQ)
+	}
+	if _, ok := Cost("anthropic/claude-unknown-9", u); ok {
+		t.Error("unknown prefixed model must stay unpriced")
+	}
+	if _, ok := Cost("anthropic/claude-opus-5.5", u); ok {
+		t.Error("model absent from table must stay unpriced")
+	}
+}
