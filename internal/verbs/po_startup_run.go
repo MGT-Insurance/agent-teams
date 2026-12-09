@@ -50,8 +50,12 @@ func poStartupRun(ctx *cli.Context, c *poStartupKong) error {
 	if strings.TrimSpace(c.Charter) == "" {
 		return cli.Usagef("ateam po startup: --charter <path> is required (the instance's charter file)")
 	}
-	if os.Getenv("ATEAM_ROLE") != "po" {
-		return cli.Usagef("ateam po startup: refused: ATEAM_ROLE is not po; only a PO session launched by `ateam po start` may run it")
+	// A local PO is launched with ATEAM_ROLE=po; a cloud PO (Dispatcher
+	// cli_run) sets no role at all. Unset prints the text and arms no fence;
+	// any other role is a stray session and is refused.
+	role := os.Getenv("ATEAM_ROLE")
+	if role != "" && role != "po" {
+		return cli.Usagef("ateam po startup: refused: ATEAM_ROLE is %q, not po; only a PO session launched by `ateam po start` may run it", role)
 	}
 	store, err := poStateStoreOf(ctx, "startup")
 	if err != nil {
@@ -113,8 +117,10 @@ func poStartupRun(ctx *cli.Context, c *poStartupKong) error {
 	if b.Len() > poStartupLimit {
 		return fmt.Errorf("ateam po startup: output is %d bytes, over the %d-byte limit; condense the PO learnings", b.Len(), poStartupLimit)
 	}
-	if werr := poWriteSessionMarker(ctx.Home, c); werr != nil {
-		return fmt.Errorf("ateam po startup: po fence NOT active: %w", werr)
+	if role == "po" {
+		if werr := poWriteSessionMarker(ctx.Home, c); werr != nil {
+			return fmt.Errorf("ateam po startup: po fence NOT active: %w", werr)
+		}
 	}
 	_, err = io.WriteString(ctx.Stdout, b.String())
 	return err

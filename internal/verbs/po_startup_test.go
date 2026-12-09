@@ -275,3 +275,40 @@ func TestPoStartup_FailsLoudWhenFenceNotArmed(t *testing.T) {
 		})
 	}
 }
+
+// A cloud PO (Dispatcher cli_run) has neither ATEAM_ROLE nor a Claude session
+// id: startup prints the full text, exits 0, and arms no fence marker.
+func TestPoStartup_UnsetRolePrintsTextWithoutMarker(t *testing.T) {
+	m, charter := poStartupFixture(t)
+	t.Setenv("ATEAM_ROLE", "")
+	os.Unsetenv("ATEAM_ROLE")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
+	os.Unsetenv("CLAUDE_CODE_SESSION_ID")
+	ctx, out, _ := hostedLedgerCtx(t, m)
+	if err := poStartupRun(ctx, &poStartupKong{Area: "quoting", Charter: charter}); err != nil {
+		t.Fatalf("unset role: %v", err)
+	}
+	for _, want := range []string{"## Charter\nCharter " + charter + " (valid)", "## View", "Quoting is healthy.", "RULE: quoting lesson."} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output missing %q", want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(ctx.Home, "po-sessions")); !os.IsNotExist(err) {
+		t.Fatalf("po-sessions written with role unset (err=%v)", err)
+	}
+}
+
+// With a session id present but the role unset (a stray DRI), still no marker.
+func TestPoStartup_UnsetRoleWithSessionIDWritesNoMarker(t *testing.T) {
+	m, charter := poStartupFixture(t)
+	t.Setenv("ATEAM_ROLE", "")
+	os.Unsetenv("ATEAM_ROLE")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "sess-stray")
+	ctx, _, _ := hostedLedgerCtx(t, m)
+	if err := poStartupRun(ctx, &poStartupKong{Area: "quoting", Charter: charter}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(ctx.Home, "po-sessions")); !os.IsNotExist(err) {
+		t.Fatalf("po-sessions written with role unset (err=%v)", err)
+	}
+}
