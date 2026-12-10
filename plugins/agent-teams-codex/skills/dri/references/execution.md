@@ -161,7 +161,7 @@ start a dev server as before, and nothing else in this section applies. A
 live item needs its kind's evidence: ui is screenshots from a real browser, api
 is a request/response transcript from the real endpoint, and cli is the command
 and its output. An item without it is NOT VERIFIED, and a render-only check
-never passes a ui item. The tester files one bead per kind. `ateam ui-test` is
+never passes a ui item. The tester files one bead per kind. For a remote scope the tester adds `--target main` or `--target https://<app>-git-<branch>.mgtinsurance.<app|ai>` (the branch alias, built from the pushed HEAD sha); exit 5 on a `--target` call means this Dispatcher does not support target. `ateam ui-test` is
 an alias of `ateam live-test`. Stubs and deferred edges are fine in code; verification isn't
 skippable.
 
