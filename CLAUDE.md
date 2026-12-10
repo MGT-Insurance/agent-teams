@@ -50,8 +50,7 @@ bd close <id>         # Complete work
 - If push fails, resolve and retry until it succeeds
 <!-- END BEADS INTEGRATION -->
 
-**Who pushes:** the lead (the DRI, or the top-level session when no DRI exists) pushes. Role agents (implementer, tester, reviewer, planner, investigator) never push: they commit to their branch and report to the lead. The rules below apply to the lead; a role agent stops at the commit.
-
+**Who pushes:** the lead (the DRI, or the top-level session when no DRI exists) pushes. Role agents (implementer, tester, reviewer, planner, investigator) never push: they commit to their branch and report to the lead. The Session Completion rules above apply to the lead; a role agent stops at the commit.
 
 ## Build & Test
 
