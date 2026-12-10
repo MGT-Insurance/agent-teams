@@ -116,9 +116,7 @@ func (c *cloudBootCommon) deps() {
 	if c.Sleep == nil {
 		c.Sleep = time.Sleep
 	}
-	if c.Stall <= 0 {
-		c.Stall = cloudBootDefaultStall
-	}
+	c.Stall = stallOrDefault(c.Stall)
 	if c.Activity == nil {
 		c.Activity = defaultCloudActivity
 	}
