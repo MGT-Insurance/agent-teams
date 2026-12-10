@@ -65,7 +65,7 @@ When Dispatcher is set up, on a laptop or in a cloud run, this remote run is the
 
 ## Why the background re-wake bug forces "never end a turn waiting on work"
 
-A background task's completion does not reliably re-invoke an idle in-process subagent in Claude Code — the finish notification queues but never starts a turn, and the subagent's own background task can be killed when its turn ends (Claude Code issues #92563, #83627, #87675, #76203, all open as of 2026-09-22). A top-level session gets a native re-wake; a spawned teammate does not. Treat "Never end a turn waiting on work" (shared execution contract, above) as unconditional for any teammate regardless of whether this bug is ever fixed — relax it only once those issues close.
+A background task's completion does not reliably re-invoke an idle in-process subagent in Claude Code — the finish notification queues but never starts a turn, and the subagent's own background task can be killed when its turn ends (Claude Code issue #92563). A top-level session gets a native re-wake; a spawned teammate does not. Treat "Never end a turn waiting on work" (shared execution contract, above) as unconditional for any teammate regardless of whether this bug is ever fixed — relax it only once that issue closes.
 
 ### Backstop: bounded self-re-check
 
