@@ -623,6 +623,13 @@
       "outputs": [{"path": "plugins/agent-teams/skills/steward/references/operations.md", "format": "markdown"}]
     },
     {
+      "id": "reference.po.local-host",
+      "kind": "reference",
+      "status": "runtime-only",
+      "reason": "Reference supports only the Claude product-owner persona.",
+      "outputs": [{"path": "plugins/agent-teams/skills/po/references/local-host.md", "format": "markdown"}]
+    },
+    {
       "id": "reference.po.plans-and-prs",
       "kind": "reference",
       "status": "runtime-only",

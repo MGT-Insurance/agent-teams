@@ -5,11 +5,14 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/mgt-insurance/agent-teams/internal/cli"
+	"github.com/mgt-insurance/agent-teams/internal/initiative"
 	"github.com/mgt-insurance/agent-teams/internal/po"
 )
 
@@ -46,6 +49,13 @@ func poStartupRun(ctx *cli.Context, c *poStartupKong) error {
 	}
 	if strings.TrimSpace(c.Charter) == "" {
 		return cli.Usagef("ateam po startup: --charter <path> is required (the instance's charter file)")
+	}
+	// A local PO is launched with ATEAM_ROLE=po; a cloud PO (Dispatcher
+	// cli_run) sets no role at all. Unset prints the text and arms no fence;
+	// any other role is a stray session and is refused.
+	role := os.Getenv("ATEAM_ROLE")
+	if role != "" && role != "po" {
+		return cli.Usagef("ateam po startup: refused: ATEAM_ROLE is %q, not po; only a PO session launched by `ateam po start` may run it", role)
 	}
 	store, err := poStateStoreOf(ctx, "startup")
 	if err != nil {
@@ -107,8 +117,36 @@ func poStartupRun(ctx *cli.Context, c *poStartupKong) error {
 	if b.Len() > poStartupLimit {
 		return fmt.Errorf("ateam po startup: output is %d bytes, over the %d-byte limit; condense the PO learnings", b.Len(), poStartupLimit)
 	}
+	if role == "po" {
+		if werr := poWriteSessionMarker(ctx.Home, c); werr != nil {
+			return fmt.Errorf("ateam po startup: po fence NOT active: %w", werr)
+		}
+	}
 	_, err = io.WriteString(ctx.Stdout, b.String())
 	return err
+}
+
+// poSessionIDRe is the session id shape a marker file name may take; the hook
+// applies the same check, so an id that fails it can never name a path.
+var poSessionIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+
+// poWriteSessionMarker writes $ATH/po-sessions/<CLAUDE_CODE_SESSION_ID>, the
+// file block-po-never.sh keys on (contract item 8). A missing or invalid
+// session id is an error: the fence cannot be armed without it.
+func poWriteSessionMarker(home string, c *poStartupKong) error {
+	sid := os.Getenv("CLAUDE_CODE_SESSION_ID")
+	if !poSessionIDRe.MatchString(sid) {
+		return fmt.Errorf("CLAUDE_CODE_SESSION_ID is empty or invalid (%q)", sid)
+	}
+	charter, err := filepath.Abs(c.Charter)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(home, initiative.POSessionsDir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, sid), []byte("charter: "+charter+"\narea: "+c.Area+"\n"), 0o644)
 }
 
 // poStartupCharter reads and validates the charter and returns its section
