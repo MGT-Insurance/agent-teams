@@ -33,7 +33,7 @@ Don't delete a wip branch.
 
 ## Learnings
 - Learnings you write go to the hosted store.
-- Condense right before you close the initiative, on every close path, including the merge close-out. Closing ends this run, so run `/agent-teams:condense` (no argument) after `ateam clear-gate` and before `ateam close`.
+- Condense on every close path, including the merge close-out, at the step references/wind-down.md assigns to it. Closing ends this run, so run it before `ateam close`.
 
 ## Closing an outsider request
 - Close with `ateam close <id> --reason "merged: <url>" --with-cost` to add an estimated cost.
