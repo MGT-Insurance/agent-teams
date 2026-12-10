@@ -26,9 +26,7 @@ bd close <id>         # Complete work
 
 ## Session Completion
 
-**Who pushes:** the lead (the DRI, or the top-level session when no DRI exists) pushes. Role agents (implementer, tester, reviewer, planner, investigator) never push: they commit to their branch and report to the lead. The rules below apply to the lead; a role agent stops at the commit.
-
-**When the lead ends a work session**, it MUST complete ALL steps below. Work is NOT complete until `git push` succeeds.
+**When ending a work session**, you MUST complete ALL steps below. Work is NOT complete until `git push` succeeds.
 
 **MANDATORY WORKFLOW:**
 
@@ -48,9 +46,11 @@ bd close <id>         # Complete work
 **CRITICAL RULES:**
 - Work is NOT complete until `git push` succeeds
 - NEVER stop before pushing - that leaves work stranded locally
-- NEVER say "ready to push when you are" - the lead must push
+- NEVER say "ready to push when you are" - YOU must push
 - If push fails, resolve and retry until it succeeds
 <!-- END BEADS INTEGRATION -->
+
+**Who pushes:** the lead (the DRI, or the top-level session when no DRI exists) pushes. Role agents (implementer, tester, reviewer, planner, investigator) never push: they commit to their branch and report to the lead. The rules below apply to the lead; a role agent stops at the commit.
 
 
 ## Build & Test
