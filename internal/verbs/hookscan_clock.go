@@ -24,7 +24,7 @@ const hookScanClockSessionScanBytes = 64 * 1024
 // hookScanClockLine returns the frozen clock line, without a trailing
 // newline. The format is:
 //
-//	clock: now=<UTC RFC3339 to the minute> session_elapsed=<dur|unknown> last_progress=<dur|unknown> stuck_after=<dur> progress_alert_after=<dur>[ cloud_park_after=<dur>]
+//	clock: now=<UTC RFC3339 to the minute> session_elapsed=<dur|unknown> last_progress=<dur|unknown> progress_alert_after=<dur> stuck_after=<dur>[ cloud_park_after=<dur>]
 //
 // Durations use a compact form rounded to the minute: "0m", "14m", "2h",
 // "3h10m", "1h30m". Fields, in order:
@@ -38,9 +38,13 @@ const hookScanClockSessionScanBytes = 64 * 1024
 //   - last_progress: now minus the wp_last_progress_at anchor that the relay's
 //     hung tick persists for initiative id in <home>/steward/hung-state.json.
 //     "unknown" when the file, the id's anchor, or the value is missing or
-//     unparsable.
-//   - stuck_after, progress_alert_after: the resolved stuck threshold and
-//     work-product alert threshold (environment, then hung-config.json, then
+//     unparsable. It is the raw wall-clock age: the hung tick's own progress
+//     comparison also subtracts machine sleep, which needs a `pmset -g log`
+//     subprocess, so the clock line omits that. progress_alert_after sits
+//     right after it because it is the limit for this value; stuck_after
+//     is measured from a different anchor.
+//   - progress_alert_after, stuck_after: the resolved work-product alert
+//     threshold and stuck threshold (environment, then hung-config.json, then
 //     the compiled default). They are resolved from files and the environment
 //     without writing the package-level tunables, so the call is safe beside
 //     the relay's goroutine in tests.
@@ -74,7 +78,7 @@ func hookScanClockLine(ctx *cli.Context, now time.Time, id, sessionID string) st
 	file := readHungConfigFile(io.Discard, ctx.Home)
 	stuck := resolveHungDuration(io.Discard, envHungStuckThreshold, "stuck_threshold", file.StuckThreshold, defaultHungStuckThreshold)
 	alert := resolveHungDuration(io.Discard, envHungWorkProductAlertThreshold, "workproduct_alert_threshold", file.WorkProductAlertThreshold, defaultHungWorkProductAlertThreshold)
-	fmt.Fprintf(&b, " stuck_after=%s progress_alert_after=%s", formatClockDuration(stuck), formatClockDuration(alert))
+	fmt.Fprintf(&b, " progress_alert_after=%s stuck_after=%s", formatClockDuration(alert), formatClockDuration(stuck))
 
 	if _, _, ok := dispatcherRun(); ok {
 		fmt.Fprintf(&b, " cloud_park_after=%s", formatClockDuration(resolveCloudBootStall(os.Getenv(cloudBootStallEnv))))

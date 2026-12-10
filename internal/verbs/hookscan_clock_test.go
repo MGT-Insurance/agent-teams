@@ -56,7 +56,7 @@ func TestHookScanClockLineNormal(t *testing.T) {
 	writeClockHungState(t, home, `{"at-1":{"stuck_since":"","wp_last_progress_at":"2026-12-10T19:28:00Z"}}`)
 
 	got := hookScanClockLine(&cli.Context{Home: home}, clockTestNow, "at-1", "sess-1")
-	want := "clock: now=2026-12-10T19:42Z session_elapsed=3h10m last_progress=14m stuck_after=2h progress_alert_after=4h"
+	want := "clock: now=2026-12-10T19:42Z session_elapsed=3h10m last_progress=14m progress_alert_after=4h stuck_after=2h"
 	if got != want {
 		t.Errorf("clock line:\n got %q\nwant %q", got, want)
 	}
@@ -66,7 +66,7 @@ func TestHookScanClockLineUnknownFallbacks(t *testing.T) {
 	home := clockEnv(t)
 	// No hung-state file, no transcript, empty session id (steward form).
 	got := hookScanClockLine(&cli.Context{Home: home}, clockTestNow, "steward", "")
-	want := "clock: now=2026-12-10T19:42Z session_elapsed=unknown last_progress=unknown stuck_after=2h progress_alert_after=4h"
+	want := "clock: now=2026-12-10T19:42Z session_elapsed=unknown last_progress=unknown progress_alert_after=4h stuck_after=2h"
 	if got != want {
 		t.Errorf("clock line:\n got %q\nwant %q", got, want)
 	}
@@ -93,14 +93,14 @@ func TestHookScanClockLineNonDefaultHungConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := hookScanClockLine(&cli.Context{Home: home}, clockTestNow, "at-1", "")
-	if !strings.HasSuffix(got, "stuck_after=3h progress_alert_after=5h30m") {
+	if !strings.HasSuffix(got, "progress_alert_after=5h30m stuck_after=3h") {
 		t.Errorf("file config not reflected: %q", got)
 	}
 
 	// The environment outranks the file, as in loadHungConfig.
 	t.Setenv(envHungStuckThreshold, "45m")
 	got = hookScanClockLine(&cli.Context{Home: home}, clockTestNow, "at-1", "")
-	if !strings.HasSuffix(got, "stuck_after=45m progress_alert_after=5h30m") {
+	if !strings.HasSuffix(got, "progress_alert_after=5h30m stuck_after=45m") {
 		t.Errorf("env override not reflected: %q", got)
 	}
 }
@@ -111,7 +111,7 @@ func TestHookScanClockLineCloudRun(t *testing.T) {
 	t.Setenv("DSP_SUP", t.TempDir())
 
 	got := hookScanClockLine(&cli.Context{Home: home}, clockTestNow, "at-1", "")
-	if !strings.HasSuffix(got, " progress_alert_after=4h cloud_park_after=1h30m") {
+	if !strings.HasSuffix(got, " stuck_after=2h cloud_park_after=1h30m") {
 		t.Errorf("cloud default stall: %q", got)
 	}
 
@@ -181,7 +181,7 @@ func TestHookScanClockRunsNoSubprocess(t *testing.T) {
 	if err := c.Run(ctx); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	want := "id: at-1\nunread: 0\nclock: now=2026-12-10T19:42Z session_elapsed=3h10m last_progress=unknown stuck_after=2h progress_alert_after=4h\n"
+	want := "id: at-1\nunread: 0\nclock: now=2026-12-10T19:42Z session_elapsed=3h10m last_progress=unknown progress_alert_after=4h stuck_after=2h\n"
 	if got := ctx.Stdout.(*bytes.Buffer).String(); got != want {
 		t.Errorf("hook-scan output:\n got %q\nwant %q", got, want)
 	}
