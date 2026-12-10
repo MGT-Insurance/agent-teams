@@ -35,7 +35,7 @@ func TestHookScanInbox_InsideRunCountsFilesPastTrustedCache(t *testing.T) {
 	if calls != 0 {
 		t.Errorf("fast path should make no bd call, got %d", calls)
 	}
-	if want := "id: at-111\nunread: 2\n"; stdout != want {
+	if want := "id: at-111\nunread: 2\n"; withoutClockLine(stdout) != want {
 		t.Errorf("stdout = %q, want %q", stdout, want)
 	}
 }
@@ -47,7 +47,7 @@ func TestHookScanInbox_InsideRunAddsToAtMailOnFullPath(t *testing.T) {
 	putInboxFiles(t, sup, "5", "6")
 
 	stdout, _, _ := cacheScan(t, home, cacheWithMl, cachePath1, "--session-id", "s2")
-	if want := "id: at-111\nunread: 3\n"; stdout != want {
+	if want := "id: at-111\nunread: 3\n"; withoutClockLine(stdout) != want {
 		t.Errorf("stdout = %q, want %q", stdout, want)
 	}
 }
@@ -60,7 +60,7 @@ func TestHookScanInbox_OutsideRunIgnoresFiles(t *testing.T) {
 	putCache(t, home, "s1", cacheFile{ID: "at-111", CheckedAt: time.Now().Add(-time.Minute), Trusted: true})
 
 	stdout, _, _ := cacheScan(t, home, nil, cachePath1, "--session-id", "s1")
-	if want := "id: at-111\nunread: 0\n"; stdout != want {
+	if want := "id: at-111\nunread: 0\n"; withoutClockLine(stdout) != want {
 		t.Errorf("stdout = %q, want %q", stdout, want)
 	}
 }

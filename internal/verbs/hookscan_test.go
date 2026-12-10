@@ -15,6 +15,19 @@ import (
 	"github.com/mgt-insurance/agent-teams/internal/verbs"
 )
 
+// withoutClockLine drops the clock line from hook-scan output so tests of the
+// id and unread lines pin those two lines exactly. The clock line has its own
+// tests in hookscan_clock_test.go.
+func withoutClockLine(stdout string) string {
+	var kept []string
+	for _, line := range strings.SplitAfter(stdout, "\n") {
+		if !strings.HasPrefix(line, "clock: ") {
+			kept = append(kept, line)
+		}
+	}
+	return strings.Join(kept, "")
+}
+
 // runHookScan dispatches the hook-scan verb through RegisterHookScanKong.
 // Reuses fakeExec/fakeExecErr from match_test.go (same package).
 func runHookScan(t *testing.T, issues []bd.Issue, args []string) (stdout, stderr string, exitCode int) {
@@ -633,7 +646,7 @@ func TestHookScanHintIDResolvesUnmatchedPathOneBDCall(t *testing.T) {
 	}
 	stdout, argvs := runHookScanRecording(t, issues, []string{"/no/such/path", "--session-id", "untied", "--hint-id", "at-hint"})
 	assertOneInfraList(t, argvs)
-	if stdout != "id: at-hint\nunread: 1\n" {
+	if withoutClockLine(stdout) != "id: at-hint\nunread: 1\n" {
 		t.Errorf("stdout %q, want id: at-hint / unread: 1", stdout)
 	}
 }
@@ -644,7 +657,7 @@ func TestHookScanHintIDClosedOrMissingFallsThroughToPath(t *testing.T) {
 
 	// Not in the open list (closed or nonexistent): the path match wins.
 	stdout, _, code := runHookScan(t, issues, []string{path, "--hint-id", "at-closed"})
-	if code != 0 || stdout != "id: at-path\nunread: 0\n" {
+	if code != 0 || withoutClockLine(stdout) != "id: at-path\nunread: 0\n" {
 		t.Errorf("path fallback: code=%d stdout=%q", code, stdout)
 	}
 	// Nothing matches either: no output, exit 0.
