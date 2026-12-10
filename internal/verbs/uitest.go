@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/mgt-insurance/agent-teams/internal/cli"
 	"github.com/mgt-insurance/agent-teams/internal/workspaceconfig"
@@ -200,6 +202,12 @@ func uiTestBeadBody(repoURL, branch, sha, scope, testUser, job, items string) st
 // An empty needs adds no line, so the body is byte-identical to one filed
 // before --needs existed.
 func uiTestBeadBodyNeeds(repoURL, branch, sha, scope, testUser, job string, needs []string, items string) string {
+	return uiTestBeadBodyTarget(repoURL, branch, sha, scope, testUser, job, needs, "", items)
+}
+
+// uiTestBeadBodyTarget is uiTestBeadBodyNeeds with an optional "target:" line
+// after needs:. An empty target adds no line.
+func uiTestBeadBodyTarget(repoURL, branch, sha, scope, testUser, job string, needs []string, target, items string) string {
 	if job == "" {
 		job = uiJobUI
 	}
@@ -220,6 +228,9 @@ func uiTestBeadBodyNeeds(repoURL, branch, sha, scope, testUser, job string, need
 	if len(needs) > 0 {
 		lines = append(lines, "needs: "+strings.Join(needs, ","))
 	}
+	if target != "" {
+		lines = append(lines, "target: "+target)
+	}
 	lines = append(lines, uiHeaderEnd)
 	return strings.Join(lines, "\n") + "\n" + items
 }
@@ -232,6 +243,7 @@ type uiTestFileKong struct {
 	Job        string   `name:"job" default:"ui-test" help:"Dispatcher job to file: ui-test (browser screenshots, default) or api-test (request/response transcript)."`
 	TestUser   string   `name:"test-user" help:"Email of the test user, written to the bead's test_user: line."`
 	Needs      []string `name:"needs" sep:"," help:"Optional Dispatcher fixtures: socotra-tenant (lease a pool tenant) and rating (public app URL; requires socotra-tenant). Comma-separated. Exit 8 when the pool is full (POOL_FULL)."`
+	Target     string   `name:"target" help:"Deployed preview to drive instead of a local server: main, or the bare https origin of a branch preview alias (remote scopes only, e.g. shadowfax-remote, mithril-remote)."`
 	Title      string   `name:"title" help:"Bead title suffix; defaults to the branch name."`
 	Initiative string   `name:"initiative" help:"Initiative to mail the stop events to (local filing only); default: the owner of --worktree, else of the current directory."`
 
@@ -256,6 +268,10 @@ func (c *uiTestFileKong) Run(ctx *cli.Context) error {
 	}
 	needs, err := c.validNeeds()
 	if err != nil {
+		return err
+	}
+
+	if err := c.validTarget(len(needs) > 0); err != nil {
 		return err
 	}
 
@@ -302,7 +318,7 @@ func (c *uiTestFileKong) Run(ctx *cli.Context) error {
 	}
 	labels := []string{"type:" + job, "agent:tester", "repo:" + repo}
 	id, err := d.fileBead(settings.beadsDir, settings.actor, job+": "+title, labels,
-		uiTestBeadBodyNeeds(repoURL, branch, sha, c.Scope, c.TestUser, job, needs, string(items)))
+		uiTestBeadBodyTarget(repoURL, branch, sha, c.Scope, c.TestUser, job, needs, c.Target, string(items)))
 	if err != nil {
 		return fmt.Errorf("live-test file: %w", err)
 	}
@@ -330,6 +346,33 @@ const (
 	// uiNeedsRatingRefusal is Dispatcher's needsRefusal text for rating without socotra-tenant.
 	uiNeedsRatingRefusal = "needs rating requires needs socotra-tenant: without a leased tenant the test runs on the shared main staging tenant, is rated by main, and gets no public port"
 )
+
+// validTarget checks --target: empty, "main", or a bare https origin (no port,
+// userinfo, query, fragment, or path beyond "/"). The host pattern is
+// Dispatcher's to enforce. hasNeeds is true when --needs was given.
+func (c *uiTestFileKong) validTarget(hasNeeds bool) error {
+	t := c.Target
+	if t == "" {
+		return nil
+	}
+	if hasNeeds {
+		return cli.Usagef("live-test file: --needs is not supported with --target: it configures a local server")
+	}
+	if t == "main" {
+		return nil
+	}
+	bad := cli.Usagef("live-test file: --target must be main or a bare https origin like https://app-git-branch.example.com, got %q", t)
+	if strings.IndexFunc(t, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }) >= 0 {
+		return bad
+	}
+	u, err := url.Parse(t)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.Port() != "" || u.User != nil ||
+		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(t, "#") ||
+		(u.Path != "" && u.Path != "/") || u.Opaque != "" {
+		return bad
+	}
+	return nil
+}
 
 // validNeeds returns the deduplicated --needs values in the order given. An
 // unknown value, or rating without socotra-tenant, is a usage error (exit 2).
