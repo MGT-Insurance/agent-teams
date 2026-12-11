@@ -595,4 +595,29 @@ t17_run "$WT_G/plugins/agent-teams"
 [ "$(last_reason "$H/.agent-teams/debug/hooks.log")" = "not-installed-root" ] || fail "T17g (absent link, worktree root): reason was not 'not-installed-root'"
 echo "PASS T17g (absent link with a worktree root — nothing created)"
 
+# T18: the plugin-root log line is a setup stamp: version from bin/ateam.version
+# and head from the plugin root's git checkout, or head=unknown outside one.
+t18_run() { # <plugin-root> <home>
+  mkdir -p "$2"
+  env -u AGENT_TEAMS_HOME HOME="$2" AGENT_TEAMS_ATEAM_LINK="$2/link/ateam" CLAUDE_PLUGIN_ROOT="$1" "$SCRIPT" || fail "T18: hook exited non-zero"
+}
+STAMP_GIT="$T/case18/git/plugin"; mkdir -p "$STAMP_GIT"
+make_version "$STAMP_GIT" "STAMP"
+printf '9.9.9\n' > "$STAMP_GIT/bin/ateam.version"
+git -C "$STAMP_GIT" init -q
+git -C "$STAMP_GIT" add -A
+git -C "$STAMP_GIT" -c user.name=t -c user.email=t@t commit -q -m fixture
+t18_run "$STAMP_GIT" "$T/case18/git/home"
+STAMP_LINE="$(grep 'plugin-root	' "$T/case18/git/home/.agent-teams/debug/hooks.log" | tail -n 1)"
+printf '%s\n' "$STAMP_LINE" | grep -Eq "plugin-root	$STAMP_GIT version=9\.9\.9 head=[0-9a-f]{7,}\$" || fail "T18a (git root): stamp line malformed: $STAMP_LINE"
+echo "PASS T18a (stamp carries version and git head)"
+
+STAMP_NOGIT="$T/case18/nogit/plugin"; mkdir -p "$STAMP_NOGIT"
+make_version "$STAMP_NOGIT" "STAMP"
+printf '9.9.9\n' > "$STAMP_NOGIT/bin/ateam.version"
+t18_run "$STAMP_NOGIT" "$T/case18/nogit/home"
+STAMP_LINE="$(grep 'plugin-root	' "$T/case18/nogit/home/.agent-teams/debug/hooks.log" | tail -n 1)"
+printf '%s\n' "$STAMP_LINE" | grep -Eq "plugin-root	$STAMP_NOGIT version=9\.9\.9 head=unknown\$" || fail "T18b (no git): stamp line malformed: $STAMP_LINE"
+echo "PASS T18b (outside a git checkout — head=unknown)"
+
 echo "PASS"

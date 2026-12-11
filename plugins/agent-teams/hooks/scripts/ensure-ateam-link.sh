@@ -32,7 +32,11 @@ export HOOK_SESSION_ID
 
 # Log start BEFORE any guard check.
 hook_log_start "ensure-ateam-link.sh"
-hook_log_note "plugin-root" "$PLUGIN_ROOT"
+# Setup stamp: records which plugin build this session loaded. Local reads only
+# (no network); every failure degrades to an empty version or head=unknown.
+STAMP_VERSION="$(cat "$PLUGIN_ROOT/bin/ateam.version" 2>/dev/null || true)"
+STAMP_HEAD="$(git -C "$PLUGIN_ROOT" rev-parse --short HEAD 2>/dev/null || true)"
+hook_log_note "plugin-root" "$PLUGIN_ROOT version=$STAMP_VERSION head=${STAMP_HEAD:-unknown}"
 
 # C3: link path — env override exists solely so the test can sandbox it. Not
 # a user-facing feature; do not document it as one.
