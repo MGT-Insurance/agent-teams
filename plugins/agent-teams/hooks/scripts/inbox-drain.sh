@@ -9,6 +9,8 @@
 #      prompt Dolt opens from 3 to 1); if unread mail is reported, emits an
 #      additionalContext message telling the model to run `ateam mail inbox`.
 #      Does NOT consume (drain) mail — the model runs `ateam mail inbox` to do that.
+#      When the scan carries a `clock:` line, it goes into the same
+#      additionalContext after the unread sentence, or alone when nothing is unread.
 # Silent no-op when cwd is not a registered initiative — teammate subagents and
 # ad-hoc claude sessions must not be affected.
 set -euo pipefail
@@ -85,6 +87,8 @@ else
   fi
 fi
 unread=$(printf '%s\n' "$scan_out" | sed -n 's/^unread: //p')
+# The clock line, verbatim, for the model; empty when the scan has none.
+clock_line=$(printf '%s\n' "$scan_out" | sed -n '/^clock: /{p;q;}')
 scan_note=""
 if [ -n "$scan_err_file" ]; then
   scan_note=$(sed -n 's/^scan: full //p' "$scan_err_file" 2>/dev/null | head -n 1 || true)
@@ -147,6 +151,7 @@ if [ -f "$DOORBELL" ]; then
 fi
 
 # ── Signal: unread mail, from the combined scan above; emit additionalContext ─
+signal=""
 if [ -n "$unread" ] && [ "$unread" -gt 0 ]; then
   # A cache-expiry or untrusted-cache rescan found mail and no doorbell rang
   # this prompt: the mail arrived without a doorbell.
@@ -156,6 +161,12 @@ if [ -n "$unread" ] && [ "$unread" -gt 0 ]; then
   fi
   signal="You have $unread unread message(s) — run \`ateam mail inbox\` to read them."
   HOOK_EXIT_REASON="mail-signaled"
+fi
+# Append the clock line (own line), or emit it alone when there is no mail.
+if [ -n "$clock_line" ]; then
+  signal="${signal:+$signal$'\n'}$clock_line"
+fi
+if [ -n "$signal" ]; then
   jq -n --arg ctx "$signal" '{"additionalContext": $ctx}'
 fi
 

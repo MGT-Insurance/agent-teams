@@ -68,6 +68,30 @@ func TestCost_knownModels(t *testing.T) {
 			wantUSD: 50.0,
 			wantOK:  true,
 		},
+		{
+			name:  "opus-5-5 input+output",
+			model: "claude-opus-5-5",
+			usage: TokenUsage{InputTokens: 1_000_000, OutputTokens: 1_000_000},
+			// 1M×$4 + 1M×$20 = $24
+			wantUSD: 24.0,
+			wantOK:  true,
+		},
+		{
+			name:  "opus-5-5 cache read and writes",
+			model: "claude-opus-5-5",
+			usage: TokenUsage{CacheReadInputTokens: 1_000_000, CacheCreation5mTokens: 1_000_000, CacheCreation1hTokens: 1_000_000},
+			// 1M×$0.20 + 1M×$5 + 1M×$8 = $13.20
+			wantUSD: 13.20,
+			wantOK:  true,
+		},
+		{
+			name:  "haiku-5-5 with date-stamp suffix (prefix match)",
+			model: "claude-haiku-5-5-20261001",
+			usage: TokenUsage{InputTokens: 1_000_000, OutputTokens: 1_000_000},
+			// 1M×$0.10 + 1M×$0.50 = $0.60
+			wantUSD: 0.60,
+			wantOK:  true,
+		},
 	}
 
 	for _, tc := range tests {

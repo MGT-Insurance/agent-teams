@@ -42,6 +42,7 @@ if [ "$1" = "tie-session" ]; then
 fi
 if [ "$1" = "hook-scan" ]; then
   printf 'id: at-stub01\nunread: 0\n'
+  [ -n "${FAKE_CLOCK:-}" ] && printf '%s\n' "$FAKE_CLOCK"
   exit 0
 fi
 exit 0
@@ -224,6 +225,17 @@ if grep -q 'tie-session' "$CALL_LOG"; then
   fail "case7: session-start-inbox.sh invoked tie-session: $(cat "$CALL_LOG")"
 else
   pass "case7: session-start-inbox.sh never invokes tie-session"
+fi
+
+# ── Case 8: with a clock line in the scan and zero unread, session-start-inbox.sh
+# emits it as additionalContext (and still never calls tie-session) ──────────
+: > "$CALL_LOG"
+clock8='clock: now=2026-12-10T19:42Z session_elapsed=unknown last_progress=unknown progress_alert_after=4h stuck_after=2h'
+out8=$(cd "$T/wt" && echo '{"session_id":"sess-clock"}' | FAKE_CLOCK="$clock8" "$INBOX_SCRIPT") || true
+if [ "$(printf '%s' "$out8" | jq -r '.additionalContext // "NONE"')" = "$clock8" ] && ! grep -q 'tie-session' "$CALL_LOG"; then
+  pass "case8: zero unread plus clock line emits the clock line as additionalContext"
+else
+  fail "case8: out=$out8 calls=$(cat "$CALL_LOG")"
 fi
 
 # ── Summary ───────────────────────────────────────────────────────────────────
