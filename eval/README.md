@@ -165,6 +165,101 @@ session, calls a real LLM, or hits a real Langfuse instance.
 don't dispatch anything new, but still assume a run that itself cost money
 already happened.
 
+## Free commands
+
+`task-check` and `grade` make no dispatch, judge, or model call and cost no
+API money. `grade` reads only local data. `task-check` can use the network: it
+runs `git fetch --quiet origin` in the fixture clone when `fixtureRef` or
+`fixCommit` does not resolve, and the fixture clone itself is cloned over ssh
+when it is absent. Run them through `scripts/eval` like the other commands.
+
+### `scripts/eval task-check <task.json>`
+
+Proves a task's pass check before anyone spends money on it: the check must
+fail at the start commit and pass at the fix commit.
+
+1. Check out `fixtureRef` and `fixCommit` into two temporary detached
+   worktrees of the resolved fixture clone.
+2. Copy each `passCheck.hiddenTests` entry (`from` under
+   `eval/tasks/<id>/hidden/`, `to` a repo-relative path) into both worktrees.
+3. Run `passCheck.command` at the root of each worktree. Exit 0 is a pass.
+   Each run has a 10-minute limit; on timeout the command's whole process
+   group is killed and `task-check` fails without a result. Each run's last 40
+   lines of combined stdout and stderr go in the `output` field, and print on
+   stderr when `ok` is false.
+4. If `passCheck.report` is set, every `required` regular expression must
+   match the file at `referencePath`, and the patterns must not all match an
+   empty report.
+
+The pass check holds when the command fails at `fixtureRef`, passes at
+`fixCommit`, and the report check holds when set. The command removes both
+worktrees on every path except a signal (Ctrl-C), which can leave a temporary
+directory and a registered worktree in the fixture clone; run
+`git worktree prune` there to clear it.
+
+It writes one JSON object to stdout and exits 0 if and only if `ok` is true:
+
+```json
+{"task":"at-triage-relay-1","start":{"commit":"1c76942...","exit":1,"output":"--- FAIL: ..."},"fix":{"commit":"b2b1df8...","exit":0,"output":"ok ..."},"report":{"checked":true,"ok":true},"ok":true}
+```
+
+`report.checked` is false when the task sets no `passCheck.report`.
+
+Task files for this command add optional fields to the `TaskSpec`: `taskType`
+(`research`, `greenfield`, `ux-bug`, `backend-bug`, `test-series`, `triage`,
+or `pr-review`), `source` (`initiative`, `pr` as `<owner/repo>#<n>`),
+`fixCommit`, and `passCheck` (`command`, `hiddenTests`, `report`).
+`fixtureRef` stays the start commit. `task-check` requires `fixtureRepo`,
+`fixtureRef`, `fixCommit`, `problem`, `taskType`, and `passCheck.command`.
+Task files live at `eval/tasks/<id>.json`; hidden files live under
+`eval/tasks/<id>/hidden/` and never appear in a run's worktree.
+
+### `scripts/eval grade <initiative-id>...`
+
+Replays a finished initiative from transcripts and local git. Sessions come
+from the initiative's `session:` lines, not from `~/.claude/jobs` discovery.
+
+It writes one JSON object per initiative, one per line:
+
+```json
+{"initiative":"at-xckzm","sessions":["75fd92b1-c98f-4707-9f25-a963e0917583"],"missingTranscripts":[],"costUSD":12.34,"unpricedModels":[],"inputTokens":1000,"outputTokens":500,"turns":40,"toolCalls":120,"elapsedSeconds":3600,"activeSeconds":3000,"leadEdits":{"count":1,"events":[{"ts":"2026-12-01T10:00:00Z","session":"75fd92b1-c98f-4707-9f25-a963e0917583","tool":"Edit","ref":"internal/foo.go"}]},"laterCorrections":{"checked":true,"commits":[{"sha":"20e561fdc68","subject":"Fix x (#20467)","date":"2026-12-05","files":["apps/foo/bar.ts"]}],"unmatchedPRs":[]}}
+```
+
+- `elapsedSeconds` is a span: for each session, the time from its first to its
+  last transcript record, summed over sessions. Idle time inside a session
+  counts, so do not compare it across runs of different lifetimes.
+  `activeSeconds` is the working time: all record timestamps from every listed
+  session and its subagents, sorted, with the gaps of at most 15 minutes
+  between consecutive records summed. Prefer it for timing comparisons.
+- `leadEdits` counts only top-level (lead) transcripts, not `subagents/`:
+  Edit, Write, and NotebookEdit calls, plus Bash calls that write repo files
+  (`sed -i`, `perl -pi` or `-0pi`, `>` or `>>` redirects into the worktree,
+  `tee`, `git commit`). `ref` is the file or command, at most 200 characters.
+- `laterCorrections`: for each PR in the initiative, find its merge commit on
+  the repo's default branch by `(#<n>)` in the subject, using local git only.
+  A correction is a later commit within 30 days that changes a line the merge
+  commit added. Edits to the release version files
+  (`.claude-plugin/marketplace.json`, `.claude-plugin/plugin.json`,
+  `.codex-plugin/plugin.json`, `bin/ateam.version`) are not tracked, so a later
+  version bump is not a correction. `checked` is false when the repo is not on
+  this machine, a PR's merge commit is not found, or a git command fails.
+  Corrections found for the other PRs are still listed. `unmatchedPRs` lists
+  PR URLs whose merge commit was not found, and `error` (present only on
+  failure) holds the first git error.
+- `missingTranscripts` lists sessions with no transcript on this machine.
+
+Exit status is 0 when every id was graded. Otherwise the exit status is
+nonzero and stderr has one line per failed id.
+
+### Setup stamp
+
+The agent-teams setup hook writes this line to the hook log so a run records
+which plugin it used:
+
+```
+plugin-root <path> version=<ateam.version> head=<git sha of the plugin root's checkout|unknown>
+```
+
 ## CLI reference
 
 ```
@@ -173,6 +268,8 @@ scripts/eval run --task <path> --model <m> [--advisor <a>]  dispatch a DRI run u
 scripts/eval collect <RunID>                                assemble metrics+judge, push to Langfuse if configured
 scripts/eval push <RunID>                                   push a previously collected result to Langfuse
 scripts/eval clean <RunID>                                  remove the run's leftover fixture worktree/branch
+scripts/eval task-check <task.json>                         free: prove the pass check fails at start and passes at fix
+scripts/eval grade <initiative-id>...                       free: cost, lead edits, later corrections from transcripts and git
 ```
 
 `eval run` takes exactly one of two mutually exclusive forms for selecting a
