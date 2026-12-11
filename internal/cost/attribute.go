@@ -235,6 +235,14 @@ func collectTranscripts(projectDir, sessionID string, acc map[string]*TokenUsage
 	return nil
 }
 
+// CollectSessionUsage folds the main and subagent transcripts of one session
+// under projectDir into acc, keyed by model. seen is the caller's dedupe set
+// of message ids; pass the same set for every session of one initiative. It is
+// the exported per-session form of the loop Attribute runs after discovery.
+func CollectSessionUsage(projectDir, sessionID string, acc map[string]*TokenUsage, seen map[string]bool) error {
+	return collectTranscripts(projectDir, sessionID, acc, seen)
+}
+
 // Attribute reconstructs token usage for one initiative from local Claude data.
 // jobsDir is typically ~/.claude/jobs; projectsDir is ~/.claude/projects.
 // Both are parameters (not hardcoded) so tests can inject temp directories.

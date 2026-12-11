@@ -132,6 +132,14 @@ func scanTimeline(projectDir, sessionID string, tl *Timeline, seen map[string]bo
 	return nil
 }
 
+// ScanSessionTimeline folds the main and subagent transcripts of one session
+// under projectDir into tl (span, turns, tool calls). seen is the caller's
+// dedupe set of message ids. It is the exported per-session form of the loop
+// ExtractTimeline runs after discovery.
+func ScanSessionTimeline(projectDir, sessionID string, tl *Timeline, seen map[string]bool) error {
+	return scanTimeline(projectDir, sessionID, tl, seen)
+}
+
 // ExtractTimeline reconstructs the wall-clock span and turn/tool-call counts
 // for one initiative from local Claude transcript data. jobsDir is typically
 // ~/.claude/jobs; projectsDir is ~/.claude/projects. Both are parameters (not
