@@ -1,0 +1,34 @@
+{
+  "id": "at-triage-relay-1",
+  "archetype": "triage",
+  "runShape": "plan-only",
+  "taskType": "triage",
+  "source": { "initiative": "at-dojwm", "pr": "MGT-Insurance/agent-teams#298" },
+  "fixtureRepo": "git@github.com:MGT-Insurance/agent-teams.git",
+  "fixtureRef": "1c76942",
+  "fixCommit": "b2b1df8",
+  "problem": "My messages in the \"dragging a discard zone\" telegram topic aren't going through. Figure out why. The initiative was previously closed and should have been reopened, not sure if that's why",
+  "acceptanceCriteria": [
+    "The report names internal/verbs/routing_ownership.go and the claimsInitiativeLocally predicate as the cause",
+    "The report explains that the predicate returns false when a branch other than the initiative's branch: is checked out in its worktree, so the relay logs \"not claimed locally\" and drops the reply",
+    "The report does not blame the earlier close and reopen"
+  ],
+  "buildCheck": "go test ./internal/verbs/ -run TestClaimsInitiativeLocally_OtherBranchCheckedOut",
+  "passCheck": {
+    "command": "go test ./internal/verbs/ -run TestClaimsInitiativeLocally_OtherBranchCheckedOut",
+    "hiddenTests": [
+      {
+        "from": "eval/tasks/at-triage-relay-1/hidden/routing_ownership_test.go.txt",
+        "to": "internal/verbs/routing_ownership_test.go"
+      }
+    ],
+    "report": {
+      "required": [
+        "routing_ownership\\.go",
+        "claimsInitiativeLocally",
+        "(?is)branch.{0,120}checked.out|checked.out.{0,120}branch"
+      ],
+      "referencePath": "eval/tasks/at-triage-relay-1/reference-report.md"
+    }
+  }
+}
