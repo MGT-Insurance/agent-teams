@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -90,6 +91,33 @@ func TestCloudBootStallEnvFlag(t *testing.T) {
 	c.deps()
 	if c.Stall != cloudBootDefaultStall {
 		t.Errorf("zero Stall defaults to %s, got %s", cloudBootDefaultStall, c.Stall)
+	}
+}
+
+// TestCloudBootStallSingleDefinition pins that the value the clock line
+// prints for an environment value is the value cloud-boot enforces for it,
+// and that the --stall kong tag names the same default and environment
+// variable as the constants.
+func TestCloudBootStallSingleDefinition(t *testing.T) {
+	for _, raw := range []string{"", "0", "-5m", "45m", " 2h "} {
+		d, _ := time.ParseDuration(strings.TrimSpace(raw))
+		c := cloudBootCommon{Stall: d}
+		c.deps()
+		if got := resolveCloudBootStall(raw); got != c.Stall {
+			t.Errorf("env %q: clock line %s, cloud-boot %s", raw, got, c.Stall)
+		}
+	}
+
+	f, ok := reflect.TypeOf(cloudBootCommon{}).FieldByName("Stall")
+	if !ok {
+		t.Fatal("cloudBootCommon has no Stall field")
+	}
+	tagDefault, err := time.ParseDuration(f.Tag.Get("default"))
+	if err != nil || tagDefault != cloudBootDefaultStall {
+		t.Errorf("--stall tag default %q is not cloudBootDefaultStall %s", f.Tag.Get("default"), cloudBootDefaultStall)
+	}
+	if f.Tag.Get("env") != cloudBootStallEnv {
+		t.Errorf("--stall tag env %q is not cloudBootStallEnv %q", f.Tag.Get("env"), cloudBootStallEnv)
 	}
 }
 

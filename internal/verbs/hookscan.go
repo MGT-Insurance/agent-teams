@@ -57,6 +57,9 @@ type hookScanKong struct {
 	ID        string `name:"id" help:"Skip path/worktree resolution; check unread mail directly for this already-known recipient id."`
 	SessionID string `name:"session-id" help:"Current Claude session id — when Path resolution is in play, tried first via its durable initiative tie before falling back to Path. Ignored when --id is given."`
 	HintID    string `name:"hint-id" help:"Initiative id the launcher published (ATEAM_INITIATIVE). Tried after the session tie and before path resolution; ignored unless it names an open initiative in the scanned list. Ignored with --id."`
+
+	// Now is the clock; nil means time.Now. A test seam.
+	Now func() time.Time `kong:"-"`
 }
 
 // Validate enforces the Path/ID exclusivity — exactly one must be given.
@@ -76,8 +79,10 @@ func (c *hookScanKong) Validate() error {
 // Run satisfies the kong runner interface; ctx is injected via kong.Bind.
 //
 // OUTPUT CONTRACT, which inbox-drain.sh depends on: on a match, "id: <id>"
-// then "unread: <N>" (the actual unread count, not a 0/1 flag), each on its
-// own line, nothing else. On no match (unregistered path, disabled repo), no
+// then "unread: <N>" (the actual unread count, not a 0/1 flag), then one
+// "clock: ..." line (see hookScanClockLine), each on its own line, nothing
+// else. The shell hooks read the id and unread lines by prefix and ignore the
+// rest. On no match (unregistered path, disabled repo), no
 // output at all and exit 0 — a hook's normal, expected condition for any
 // session outside a registered worktree, matching resolveInitiativeKong's
 // contract so hooks never start reporting failures on an ordinary session. A
@@ -95,7 +100,11 @@ func (c *hookScanKong) Run(ctx *cli.Context) error {
 	if cacheKey == "" {
 		cacheKey = c.SessionID
 	}
-	now := time.Now()
+	clock := c.Now
+	if clock == nil {
+		clock = time.Now
+	}
+	now := clock()
 	// Inside a Dispatcher run, unread run messages are files in the supervisor
 	// inbox. They count toward unread even when the cache is trusted.
 	inboxN := 0
@@ -116,7 +125,7 @@ func (c *hookScanKong) Run(ctx *cli.Context) error {
 			logHookDrop(ctx, "hook-scan", "repo-disabled", cached.ID, cached.Repo)
 			return nil
 		}
-		fmt.Fprintf(ctx.Stdout, "id: %s\nunread: %d\n", cached.ID, inboxN)
+		fmt.Fprintf(ctx.Stdout, "id: %s\nunread: %d\n%s\n", cached.ID, inboxN, hookScanClockLine(ctx, now, cached.ID, c.SessionID))
 		return nil
 	}
 
@@ -232,6 +241,6 @@ func (c *hookScanKong) Run(ctx *cli.Context) error {
 		fmt.Fprintf(ctx.Stderr, "scan: full reason=%s cache_age=%ds\n", reason, int(age.Seconds()))
 	}
 
-	fmt.Fprintf(ctx.Stdout, "id: %s\nunread: %d\n", id, unread+inboxN)
+	fmt.Fprintf(ctx.Stdout, "id: %s\nunread: %d\n%s\n", id, unread+inboxN, hookScanClockLine(ctx, now, id, c.SessionID))
 	return nil
 }

@@ -706,7 +706,7 @@ sample-verified against `git show 3c337f5:<path>`.
 | SKILL-119 | PROCEDURE | Combine with delivery note, one `ateam note` call | SKILL.md:114-117 | SKILL.md:108,110-113 |
 | SKILL-120 | ABSOLUTE | "Do NOT skip this step..." | SKILL.md:119 | SKILL.md:115 |
 | SKILL-121 | PROCEDURE | "...proceed to Phase 6 wind-down." | SKILL.md:121 | DROPPED-RATIONALE — ordering conveyed at SKILL.md:108 ("right after opening the PR, before wind-down") plus heading order |
-| SKILL-122 | PROCEDURE / POINTER | "Follow references/wind-down.md exactly" 6-clause summary | SKILL.md:125 | SKILL.md:119 (reworded — now includes the drain+condense clause the inventory's Task 5 flag #4 noted was missing: "drain+condense learnings (`/agent-teams:condense`, lock-guarded, all roles)") |
+| SKILL-122 | PROCEDURE / POINTER | "Follow references/wind-down.md exactly" 6-clause summary | SKILL.md:125 | SKILL.md Phase 6 (reduced to "Follow references/wind-down.md exactly. Its numbered checklist is the only statement of the wind-down order." — the clause-by-clause summary was removed, so the drain+condense clause now lives only in wind-down.md item 8) |
 | SKILL-123 | ABSOLUTE | Terminal DONE, no parked gate → post note, report, END TURN | SKILL.md:127 | SKILL.md:121 |
 | SKILL-124 | ABSOLUTE | "Do NOT call `claude stop` to stop yourself." | SKILL.md:127 | SKILL.md:121 |
 | SKILL-125 | CONTEXT | Process stays idle; human ends/reaps | SKILL.md:127 | SKILL.md:121 |

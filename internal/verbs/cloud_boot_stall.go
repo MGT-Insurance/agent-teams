@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/mgt-insurance/agent-teams/internal/cost"
@@ -16,6 +17,8 @@ const (
 	// cloudBootDefaultStall is how long the lead may write nothing before
 	// cloud-boot parks the run (contract dsp-7gr.2, item 2).
 	cloudBootDefaultStall = 90 * time.Minute
+	// cloudBootStallEnv is the environment variable behind --stall.
+	cloudBootStallEnv = "ATEAM_CLOUD_BOOT_STALL"
 	// cloudBootStallEvalMax bounds how often pollLoop re-reads the transcripts
 	// and task-output files.
 	cloudBootStallEvalMax = 5 * time.Minute
@@ -23,6 +26,27 @@ const (
 	// scan reads.
 	cloudBootTranscriptTailBytes = 256 * 1024
 )
+
+// stallOrDefault is the one rule for the park stall: d when it is positive,
+// otherwise the default. cloud-boot applies it to its --stall value and
+// resolveCloudBootStall applies it to the raw environment value.
+func stallOrDefault(d time.Duration) time.Duration {
+	if d > 0 {
+		return d
+	}
+	return cloudBootDefaultStall
+}
+
+// resolveCloudBootStall returns the park stall for a raw ATEAM_CLOUD_BOOT_STALL
+// value, applying stallOrDefault to the parsed duration. It mirrors how
+// cloud-boot resolves --stall when the flag is absent, and lets code outside
+// cloud-boot read the value without a flag. A value that does not parse as a
+// duration resolves to the default here, whereas cloud-boot itself rejects it
+// when parsing flags and does not start.
+func resolveCloudBootStall(raw string) time.Duration {
+	d, _ := time.ParseDuration(strings.TrimSpace(raw))
+	return stallOrDefault(d)
+}
 
 // cloudActivity is the newest evidence that the lead session is doing
 // something. Zero means none was found.

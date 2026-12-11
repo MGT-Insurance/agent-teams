@@ -93,14 +93,14 @@ own lane — not duplication, out of this cluster's scope.)
 
 ### Cluster D — condense procedure, stated 3× (2× in scope)
 
-Locations: `dri/references/wind-down.md:12` (item 8, ~10 lines),
+Locations: `dri/references/wind-down.md` (checklist item 8, ~10 lines),
 `dri/references/memory.md:31–49` ("## Condensing (autonomous)" through the
 "Wind-down touchpoint" paragraph, ~19 lines). `skills/condense/SKILL.md` is
 out of scope and unmodified — verified authoritative for the procedure
 itself.
 
 - **Keeper: `condense/SKILL.md`** (out of scope) owns the procedure.
-- **`wind-down.md:12` keeps the checklist slot only** — compress to one line:
+- **`wind-down.md` item 8 keeps the checklist slot only** — compress to one line:
   run `/agent-teams:condense` (no arg) — lock-guarded all-roles drain+condense
   sweep; skips cheaply when nothing is over threshold.
 - **DELETE `memory.md:31–49` in full** (both the "## Condensing (autonomous)"

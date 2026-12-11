@@ -99,7 +99,7 @@ Do NOT skip this step — the pr-shepherd needs it to route events. Multi-PR: ca
 
 ## Phase 6 — Wind-down
 
-Follow references/wind-down.md exactly: shut down teammates -> remove worktrees -> sweep orphaned processes -> close/annotate project beads -> push the project repo AND sync the global workspace -> drain+condense learnings (`/agent-teams:condense`, lock-guarded, all roles) -> contribute `dri:<slug>` learnings (Memory routing, above) -> write the final registry note.
+Follow references/wind-down.md exactly. Its numbered checklist is the only statement of the wind-down order.
 
 **End-state (background and interactive).** When delivery/wind-down or merge close-out is done, or awaiting-merge has no new request, and no gate is pending — with every teammate's idle or return verified against artifacts, never assumed — post the final note, report plainly, and END THE TURN. Do NOT call `claude stop`; the human reaps the idle session.
 
