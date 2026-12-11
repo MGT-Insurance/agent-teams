@@ -74,7 +74,7 @@ func newTaskCheckFixture(t *testing.T, report string, exits map[string]int) *tas
 		}
 		return "", nil
 	}
-	taskCheckShell = func(dir, command string) (int, error) {
+	taskCheckShell = func(dir, command string) (int, string, error) {
 		commit := ""
 		for _, c := range f.gitCalls {
 			if strings.HasPrefix(c, "worktree add --detach "+dir+" ") {
@@ -85,7 +85,7 @@ func newTaskCheckFixture(t *testing.T, report string, exits map[string]int) *tas
 		if b, err := os.ReadFile(filepath.Join(dir, "pkg", "h_test.go")); err == nil {
 			f.copied[commit] = string(b)
 		}
-		return f.exits[commit], nil
+		return f.exits[commit], "", nil
 	}
 	return f
 }

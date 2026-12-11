@@ -2,6 +2,7 @@ package eval
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,18 +12,22 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
+	"time"
 )
 
 // TaskCheckResult is the single JSON object `eval task-check` writes to
 // stdout (frozen contract, agent-teams-q7a5.30):
 //
-//	{"task":"<id>","start":{"commit":"<sha>","exit":<int>},
-//	 "fix":{"commit":"<sha>","exit":<int>},
+//	{"task":"<id>","start":{"commit":"<sha>","exit":<int>,"output":"<tail>"},
+//	 "fix":{"commit":"<sha>","exit":<int>,"output":"<tail>"},
 //	 "report":{"checked":<bool>,"ok":<bool>},"ok":<bool>}
 //
 // ok is true only when the pass command fails at the start commit, passes at
 // the fix commit, and (when report is set) the report check holds. The
-// process exits 0 iff ok.
+// process exits 0 iff ok. output is the last taskCheckTailLines lines of the
+// command's combined stdout and stderr (additive field), so a start failure
+// can be read as the intended assertion rather than a compile error.
 type TaskCheckResult struct {
 	Task   string          `json:"task"`
 	Start  TaskCheckCommit `json:"start"`
@@ -35,6 +40,7 @@ type TaskCheckResult struct {
 type TaskCheckCommit struct {
 	Commit string `json:"commit"`
 	Exit   int    `json:"exit"`
+	Output string `json:"output"`
 }
 
 // TaskCheckReport is the report-pattern outcome. Checked is false when the
@@ -50,11 +56,41 @@ type TaskCheckReport struct {
 var (
 	// taskCheckGit runs git with args inside dir and returns trimmed stdout.
 	taskCheckGit = execTaskCheckGit
-	// taskCheckShell runs a shell command at dir and returns its exit status.
-	// A non-zero exit is not an error; err is non-nil only when the command
-	// could not be started.
+	// taskCheckShell runs a shell command at dir and returns its exit status
+	// and the tail of its combined output. A non-zero exit is not an error;
+	// err is non-nil when the command could not be started or ran past
+	// taskCheckTimeout (its process group is killed).
 	taskCheckShell = execTaskCheckShell
+	// taskCheckTimeout bounds one pass-command run.
+	taskCheckTimeout = 10 * time.Minute
 )
+
+// taskCheckTailLines is how many trailing output lines each run reports.
+const taskCheckTailLines = 40
+
+// tailBuffer keeps only the last tailBufferMax bytes written to it, so a
+// chatty command cannot grow memory without bound.
+type tailBuffer struct{ buf []byte }
+
+const tailBufferMax = 256 * 1024
+
+func (b *tailBuffer) Write(p []byte) (int, error) {
+	b.buf = append(b.buf, p...)
+	if len(b.buf) > tailBufferMax {
+		b.buf = append([]byte(nil), b.buf[len(b.buf)-tailBufferMax:]...)
+	}
+	return len(p), nil
+}
+
+// lastLines returns the last n lines of text.
+func lastLines(text string, n int) string {
+	text = strings.TrimRight(text, "\n")
+	lines := strings.Split(text, "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return strings.Join(lines, "\n")
+}
 
 func execTaskCheckGit(dir string, args ...string) (string, error) {
 	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
@@ -67,18 +103,39 @@ func execTaskCheckGit(dir string, args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-func execTaskCheckShell(dir, command string) (int, error) {
+func execTaskCheckShell(dir, command string) (int, string, error) {
 	cmd := exec.Command("sh", "-c", command)
 	cmd.Dir = dir
-	err := cmd.Run()
-	if err == nil {
-		return 0, nil
+	// Own process group, so a timeout kills the command's children too.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	var out tailBuffer
+	cmd.Stdout = &out
+	cmd.Stderr = &out
+	if err := cmd.Start(); err != nil {
+		return 0, "", err
 	}
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) {
-		return exitErr.ExitCode(), nil
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+
+	ctx, cancel := context.WithTimeout(context.Background(), taskCheckTimeout)
+	defer cancel()
+	select {
+	case err := <-done:
+		tail := lastLines(string(out.buf), taskCheckTailLines)
+		if err == nil {
+			return 0, tail, nil
+		}
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			return exitErr.ExitCode(), tail, nil
+		}
+		return 0, tail, err
+	case <-ctx.Done():
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		<-done
+		return 0, lastLines(string(out.buf), taskCheckTailLines),
+			fmt.Errorf("timed out after %s (process group killed)", taskCheckTimeout)
 	}
-	return 0, err
 }
 
 // TaskCheck loads the task file at path, proves its pass check (fails at
@@ -125,8 +182,8 @@ func TaskCheck(path string, w io.Writer) error {
 		return fmt.Errorf("eval task-check: write result: %w", err)
 	}
 	if !res.OK {
-		return fmt.Errorf("eval task-check: task %s: pass check does not hold (start exit %d, fix exit %d, report checked=%t ok=%t)",
-			task.ID, res.Start.Exit, res.Fix.Exit, res.Report.Checked, res.Report.OK)
+		return fmt.Errorf("eval task-check: task %s: pass check does not hold (start exit %d, fix exit %d, report checked=%t ok=%t)\nstart output:\n%s\nfix output:\n%s",
+			task.ID, res.Start.Exit, res.Fix.Exit, res.Report.Checked, res.Report.OK, res.Start.Output, res.Fix.Output)
 	}
 	return nil
 }
@@ -180,9 +237,9 @@ func checkAtCommit(clone, root string, task TaskSpec, ref string) (out TaskCheck
 			return out, err
 		}
 	}
-	out.Exit, err = taskCheckShell(wt, task.PassCheck.Command)
+	out.Exit, out.Output, err = taskCheckShell(wt, task.PassCheck.Command)
 	if err != nil {
-		return out, fmt.Errorf("eval task-check: run pass command at %s: %w", sha, err)
+		return out, fmt.Errorf("eval task-check: run pass command at %s: %w\nlast output:\n%s", sha, err, out.Output)
 	}
 	return out, nil
 }

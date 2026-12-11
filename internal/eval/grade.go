@@ -30,12 +30,13 @@ import (
 //	 "missingTranscripts":["<uuid>",...],
 //	 "costUSD":<float>,"unpricedModels":["..."],"inputTokens":<int>,
 //	 "outputTokens":<int>,"turns":<int>,"toolCalls":<int>,
-//	 "elapsedSeconds":<int>,
+//	 "elapsedSeconds":<int>,"activeSeconds":<int>,
 //	 "leadEdits":{"count":<int>,"events":[{"ts":"<RFC3339>",
 //	   "session":"<uuid>","tool":"Edit|Write|NotebookEdit|Bash",
 //	   "ref":"<file or command, 200 chars max>"}]},
 //	 "laterCorrections":{"checked":<bool>,"commits":[{"sha":"<sha>",
-//	   "subject":"<s>","date":"<YYYY-MM-DD>","files":["..."]}]}}
+//	   "subject":"<s>","date":"<YYYY-MM-DD>","files":["..."]}],
+//	   "unmatchedPRs":["<url>",...],"error":"<s, only on failure>"}}
 //
 // leadEdits counts only top-level (lead) transcripts, not subagents/: Edit,
 // Write, and NotebookEdit calls, and Bash calls that write repo files
@@ -54,6 +55,7 @@ type GradeResult struct {
 	Turns              int              `json:"turns"`
 	ToolCalls          int              `json:"toolCalls"`
 	ElapsedSeconds     int64            `json:"elapsedSeconds"`
+	ActiveSeconds      int64            `json:"activeSeconds"`
 	LeadEdits          GradeLeadEdits   `json:"leadEdits"`
 	LaterCorrections   GradeCorrections `json:"laterCorrections"`
 }
@@ -77,6 +79,13 @@ type GradeEditEvent struct {
 type GradeCorrections struct {
 	Checked bool                  `json:"checked"`
 	Commits []GradeCorrectionItem `json:"commits"`
+	// UnmatchedPRs lists PR URLs whose merge commit was not found (or whose
+	// URL has no PR number); Checked is false when it is non-empty. Commits
+	// still holds the corrections found for the other PRs.
+	UnmatchedPRs []string `json:"unmatchedPRs"`
+	// Error is the first git failure met while scanning; Checked is false
+	// when it is set. Empty when the scan ran clean.
+	Error string `json:"error,omitempty"`
 }
 
 // GradeCorrectionItem is one correcting commit. Date is YYYY-MM-DD. Files are
@@ -91,6 +100,24 @@ type GradeCorrectionItem struct {
 // correctionWindow is how long after a merge commit a change to its lines
 // counts as a correction.
 const correctionWindow = 30 * 24 * time.Hour
+
+// activeGap is the longest gap between consecutive transcript records that
+// still counts as active time.
+const activeGap = 15 * time.Minute
+
+// activeSeconds sums gaps of at most activeGap between consecutive stamps,
+// after sorting them.
+func activeSeconds(stamps []time.Time) int64 {
+	sorted := append([]time.Time(nil), stamps...)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Before(sorted[j]) })
+	var total time.Duration
+	for i := 1; i < len(sorted); i++ {
+		if gap := sorted[i].Sub(sorted[i-1]); gap <= activeGap {
+			total += gap
+		}
+	}
+	return int64(total.Seconds())
+}
 
 // refMax is the longest ref a GradeEditEvent carries.
 const refMax = 200
@@ -130,7 +157,10 @@ var (
 // plain input and output counts, as in `ateam cost`. turns and toolCalls count
 // assistant turns and tool_use blocks across lead and subagent transcripts.
 // elapsedSeconds sums each session's first-to-last record span, so a gap
-// between resumed sessions does not count.
+// between resumed sessions does not count, but idle time inside one session
+// does. activeSeconds sorts every record timestamp across all listed sessions
+// and subagents and sums the gaps between consecutive records that are at most
+// activeGap; longer gaps count as idle.
 func Grade(ids []string, w io.Writer) error {
 	var errs []error
 	for _, id := range ids {
@@ -175,6 +205,7 @@ func gradeOne(id string) (GradeResult, error) {
 	timelineSeen := map[string]bool{}
 	var turns, toolCalls int
 	var elapsed time.Duration
+	var stamps []time.Time
 
 	for _, session := range fields.Sessions {
 		res.Sessions = append(res.Sessions, session)
@@ -196,6 +227,7 @@ func gradeOne(id string) (GradeResult, error) {
 		}
 		turns += tl.NTurns
 		toolCalls += tl.ToolCallCount
+		stamps = append(stamps, tl.Stamps...)
 		if !tl.Start.IsZero() && tl.End.After(tl.Start) {
 			elapsed += tl.End.Sub(tl.Start)
 		}
@@ -225,6 +257,7 @@ func gradeOne(id string) (GradeResult, error) {
 	res.Turns = turns
 	res.ToolCalls = toolCalls
 	res.ElapsedSeconds = int64(elapsed.Seconds())
+	res.ActiveSeconds = activeSeconds(stamps)
 
 	res.LaterCorrections = laterCorrections(fields.Repo, fields.PRs)
 	return res, nil
@@ -407,7 +440,7 @@ var prNumberRE = regexp.MustCompile(`/pull/(\d+)`)
 // when repo is a git repository on this machine and every PR's merge commit
 // is found on its default branch.
 func laterCorrections(repo string, prURLs []string) GradeCorrections {
-	out := GradeCorrections{Commits: []GradeCorrectionItem{}}
+	out := GradeCorrections{Commits: []GradeCorrectionItem{}, UnmatchedPRs: []string{}}
 	if repo == "" || len(prURLs) == 0 {
 		return out
 	}
@@ -419,7 +452,8 @@ func laterCorrections(repo string, prURLs []string) GradeCorrections {
 	for _, url := range prURLs {
 		m := prNumberRE.FindStringSubmatch(url)
 		if m == nil {
-			return out
+			out.UnmatchedPRs = append(out.UnmatchedPRs, url)
+			continue
 		}
 		found := false
 		for _, branch := range defaultBranchCandidates(repo) {
@@ -427,9 +461,13 @@ func laterCorrections(repo string, prURLs []string) GradeCorrections {
 			if !ok {
 				continue
 			}
+			found = true
 			items, err := correctionsAfter(repo, branch, merge)
 			if err != nil {
-				return out
+				if out.Error == "" {
+					out.Error = fmt.Sprintf("git history scan failed for %s: %v", url, err)
+				}
+				break
 			}
 			for _, it := range items {
 				if _, dup := byCommit[it.SHA]; !dup {
@@ -438,18 +476,36 @@ func laterCorrections(repo string, prURLs []string) GradeCorrections {
 					order = append(order, it.SHA)
 				}
 			}
-			found = true
 			break
 		}
 		if !found {
-			return out
+			out.UnmatchedPRs = append(out.UnmatchedPRs, url)
 		}
 	}
-	out.Checked = true
+	out.Checked = len(out.UnmatchedPRs) == 0 && out.Error == ""
 	for _, sha := range order {
 		out.Commits = append(out.Commits, *byCommit[sha])
 	}
 	return out
+}
+
+// releaseVersionFiles are the files every release bumps. A later PR that only
+// advances the version line is merge-queue churn, not a correction, so
+// correctionsAfter does not track them.
+var releaseVersionFiles = []string{
+	".claude-plugin/marketplace.json",
+	".claude-plugin/plugin.json",
+	".codex-plugin/plugin.json",
+	"bin/ateam.version",
+}
+
+func isReleaseVersionFile(path string) bool {
+	for _, suffix := range releaseVersionFiles {
+		if path == suffix || strings.HasSuffix(path, "/"+suffix) {
+			return true
+		}
+	}
+	return false
 }
 
 func defaultBranchCandidates(repo string) []string {
@@ -602,6 +658,9 @@ func correctionsAfter(repo, branch string, merge mergeCommit) ([]GradeCorrection
 	tracked := map[string]map[int]bool{}
 	var paths []string
 	for _, f := range diffs[0].files {
+		if isReleaseVersionFile(f.path) {
+			continue
+		}
 		for _, h := range f.hunks {
 			for l := h.newStart; l < h.newStart+h.newCount; l++ {
 				if tracked[f.path] == nil {

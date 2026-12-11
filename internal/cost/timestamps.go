@@ -21,6 +21,9 @@ type Timeline struct {
 	End           time.Time // zero if no timestamped records were found
 	ToolCallCount int
 	NTurns        int
+	// Stamps holds every parsed record timestamp in file order, for callers
+	// that measure active time rather than the Start-to-End span.
+	Stamps []time.Time
 }
 
 // timelineRecordJSON is the subset of a .jsonl line needed for timeline
@@ -69,6 +72,7 @@ func parseTimelineJSONL(path string, tl *Timeline, seen map[string]bool) error {
 
 		if rec.Timestamp != "" {
 			if ts, err := time.Parse(time.RFC3339, rec.Timestamp); err == nil {
+				tl.Stamps = append(tl.Stamps, ts)
 				if tl.Start.IsZero() || ts.Before(tl.Start) {
 					tl.Start = ts
 				}
