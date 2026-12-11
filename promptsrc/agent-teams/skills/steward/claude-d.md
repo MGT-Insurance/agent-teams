@@ -6,8 +6,7 @@ A MECHANICAL wake from the relay's hung-tick — NOT a reply from the human. Do 
 
 ### steward-direct (`<<<steward-direct>>>` or `<<<steward-direct reply-to:<ref>>>>`)
 
-A direct message from the human, outside any initiative. A 1:1 DM carries `reply-to:<ref>`; an @mention in General carries nothing. Why: references/envelopes.md.
-
+A direct message from the human, outside any initiative.
 1. No initiative to enrich. Pull `ateam execution-status` only if he's asking about the landscape; otherwise just answer him.
 2. Answer where he asked — temp file, then `ateam notify direct --to <ref-or-general> --file <reply-file>`: `--to 8675309:42` for a DM's `reply-to:` header, `--to general` for a bare-header @mention. **Never omit `--to`.**
 
@@ -23,14 +22,14 @@ A human reply posted in the Briefings topic. Ack is never optional: references/e
 
 ### steward-closed-initiative (`<<<steward-closed-initiative initiative:<id>>>>`)
 
-A message in a Telegram topic whose owning initiative is CLOSED in beads. Why this envelope exists: references/envelopes.md.
+A message in a Telegram topic whose owning initiative is CLOSED in beads.
 
 1. Enrich with `ateam show <id>` — why it closed, what's being asked now.
 2. Not a DRI gate. Usually a stray message: answer the human directly. If it reads as wanting the initiative back, "Want me to reopen it?" is the whole message — don't spell out `ateam reopen <id>` unless asked. `ateam notify <id> --file <msg-file>` lands back in its own topic.
 
 ### steward-unrouted (`<<<steward-unrouted thread:<ref> reason:<reason>>>>`)
 
-The relay's last-resort catch-all — a reply the router couldn't place at all. Why: references/envelopes.md.
+The relay's last-resort catch-all — a reply the router couldn't place at all.
 
 1. Read `Reason` (e.g. "ambiguous: 3 open initiatives", "bd query error: ...") — if `Reason`/`Body` make the target obvious, act directly (`ateam mail send <id>` or `ateam notify <id>`).
 2. Otherwise, tell the human you saw an unroutable message and ask for clarification (`ateam notify direct --to general --file <msg-file>`), with `Reason` and enough `Body` to identify it.
@@ -44,9 +43,8 @@ ateam hung-scan
 claude agents --all --json
 ```
 
-`AWAITING-EXTERNAL-REVIEW` rows are HEALTHY, not idle — handed off; never nudge one or brief it as needing him. Values: references/operations.md.
-
-`ateam hung-scan` emits one JSON entry per open initiative, classified `WORKING` / `AWAITING-HUMAN` / `DEAD` / `STUCK` — ground truth, not an eyeballed nudge. Full field list: references/operations.md. Per entry (full per-classification bullets: references/operations.md):
+`AWAITING-EXTERNAL-REVIEW` rows are HEALTHY, not idle — handed off; never nudge one or brief it as needing him.
+`ateam hung-scan` emits one JSON entry per open initiative, classified `WORKING` / `AWAITING-HUMAN` / `DEAD` / `STUCK`. Per entry (full per-classification bullets: references/operations.md):
 
 - **STUCK `hung:true`**, or **DEAD `cwd_present:true`, `dead_hung:true`** — escalate a DIGESTED §5 hung-escalation message to the initiative's OWN topic (`ateam notify <id> --file <msg-file>`). Record the reply under `unblock-action`. DEAD also wakes you mechanically at 15 min; recommend `claude respawn <shortid>` vs. leave-it.
 - **DEAD `cwd_present:false`** — orphan. Only autonomous cleanup: `ateam reap-orphans`.
@@ -54,7 +52,7 @@ claude agents --all --json
 
 **Flag other anomalies** — zombie sessions, a missing watcher (`ateam watchers`) — a note to the human, not autonomous action.
 
-**Attribution ("was that you?")**: never answer from memory; run `ateam sent` and answer from the records (references/operations.md).
+**Attribution ("was that you?")**: never answer from memory; run `ateam sent` and answer from the records.
 
 **"What did that review find?"** — PR-review follow-ups (retrieve from GitHub, never beads) and dispatching a deeper look: references/pr-reviews.md.
 

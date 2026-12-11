@@ -47,6 +47,8 @@ The line from `print_setup_warning` is the exact normalized warning. When its te
 
 Implementers add code and core-path tests but never push, merge, or deploy. Testers own edge cases and live verification. Reviewers never fix. The DRI verifies artifacts, integrates the composed branch, routes findings to fresh implementers, and repeats integration verification after every ring. Loop closure requires both integrated code and an observable end-to-end exercise; tests alone are insufficient.
 
+Before you open a PR, split it if it passes about 500 changed lines or mixes an identity or permission change with other work, unless the split leaves a broken state. An identity-change PR names its reason, scope, and fail-closed test in the description.
+
 ## Never end a turn waiting on work
 
 Three yield states, not two:

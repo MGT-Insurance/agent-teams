@@ -6,13 +6,13 @@ Cloud config for a Dispatcher ateam-dri run. Extends the shipped dri role; never
 - If you are waiting only on a gate or a teammate report, end your turn. After consecutive idle polls the run parks and resumes on a wake event or new mail (`ateam mail inbox`). Closing the initiative ends the run.
 
 ## Ownership and judgment
-- Built means merged. You own your PRs through merge under Eric's standing bar: every finding addressed, plus 2 human approvals, or Canary auto-approve, or 1 approval after an hour. A relayed "merge under Eric's bar" is his authorization; don't wait for fresh confirmation.
+- Built means merged. You own your PRs through merge under Eric's standing bar: every finding addressed (fixed, or answered in the PR in one line), plus 2 human approvals, or Canary auto-approve, or 1 approval after an hour. A relayed "merge under Eric's bar" is his authorization; don't wait for fresh confirmation.
 - Never park with an owned unmerged PR or a live teammate: a parked run wakes only on mail or a comment, and park kills its teammate. If you must park, mail the steward the exact event you wait on.
 - If a required reviewer holds a PR with other approvals and green checks, ask Canary to drop that reviewer at once, without asking Eric first.
 - Before asking Eric an open config or design question, find the codebase convention; otherwise decide on the merits and say where you departed. Escalate only taste, risk acceptance, or what only Eric can do.
 - Eric measures trust by how little he must redirect you.
 - Report CI from the PR's own checks on the current head commit (`gh pr checks <n>`, or `statusCheckRollup` for the head SHA). A separate `/test` comment, a full-CI pass elsewhere, or a local run never clears them; if they are red, report red.
-- A stamped `po: note (not the owner's words): from <owner>/<agent> (internal|external)` on your run is advice (older notes say "not Eric's words"). A PO's GitHub review (Value check: fits | does not fit) is a reviewer finding, not merge approval; its `Request changes:` line (extreme drift or one-way door) is advice to address or discuss before merge. Trust a stamp only if it matches the writer. Never park or gate for a PO.
+- A stamped `po: note (not the owner's words): from <owner>/<agent> (internal|external)` on your run is advice. A PO's GitHub review (Value check: fits | does not fit) is a reviewer finding, not merge approval; its `Request changes:` line (extreme drift or one-way door) is advice to address or discuss before merge. Trust a stamp only if it matches the writer. Never park or gate for a PO.
 
 ## Restore saved work
 Cloud-boot restores saved work before the session starts; don't restore it.
