@@ -10,6 +10,8 @@
 //	eval collect <RunID>                               assemble metrics+judge, push to Langfuse if configured
 //	eval push <RunID>                                  push a previously collected result to Langfuse
 //	eval clean <RunID>                                 remove the run's leftover fixture worktree/branch
+//	eval task-check <task.json>                        free: prove the task's pass check fails at start, passes at fix
+//	eval grade <initiative-id>...                      free: cost, lead edits, and later corrections from transcripts and git
 package main
 
 import (
@@ -50,6 +52,10 @@ func run(args []string) int {
 		return pushCmd(args[1:])
 	case "clean":
 		return cleanCmd(args[1:])
+	case "task-check":
+		return taskCheckCmd(args[1:])
+	case "grade":
+		return gradeCmd(args[1:])
 	default:
 		printUsage(os.Stderr)
 		return 1
@@ -179,6 +185,36 @@ func cleanCmd(args []string) int {
 	return 0
 }
 
+// taskCheckCmd runs the free task-check. The JSON result goes to stdout; the
+// exit status is 0 iff the check's ok is true. TaskCheck returns a non-nil
+// error both for a failed check and for a setup failure.
+func taskCheckCmd(args []string) int {
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "usage: eval task-check <task.json>")
+		return 1
+	}
+	if err := eval.TaskCheck(args[0], os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
+}
+
+// gradeCmd runs the free grade. Grade writes one JSON line per graded id to
+// stdout and returns an error whose text has one line per failed id; the
+// exit status is 0 iff every id was graded.
+func gradeCmd(args []string) int {
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "usage: eval grade <initiative-id>...")
+		return 1
+	}
+	if err := eval.Grade(args, os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
+}
+
 func printSummary(res eval.RunResult) {
 	fmt.Printf("RunID:             %s\n", res.RunID)
 	fmt.Printf("Task:              %s\n", res.TaskID)
@@ -207,4 +243,6 @@ func printUsage(w *os.File) {
 	fmt.Fprintln(w, "       eval collect <RunID>")
 	fmt.Fprintln(w, "       eval push <RunID>")
 	fmt.Fprintln(w, "       eval clean <RunID>")
+	fmt.Fprintln(w, "       eval task-check <task.json>")
+	fmt.Fprintln(w, "       eval grade <initiative-id>...")
 }

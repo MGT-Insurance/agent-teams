@@ -21,6 +21,9 @@ type Timeline struct {
 	End           time.Time // zero if no timestamped records were found
 	ToolCallCount int
 	NTurns        int
+	// Stamps holds every parsed record timestamp in file order, for callers
+	// that measure active time rather than the Start-to-End span.
+	Stamps []time.Time
 }
 
 // timelineRecordJSON is the subset of a .jsonl line needed for timeline
@@ -69,6 +72,7 @@ func parseTimelineJSONL(path string, tl *Timeline, seen map[string]bool) error {
 
 		if rec.Timestamp != "" {
 			if ts, err := time.Parse(time.RFC3339, rec.Timestamp); err == nil {
+				tl.Stamps = append(tl.Stamps, ts)
 				if tl.Start.IsZero() || ts.Before(tl.Start) {
 					tl.Start = ts
 				}
@@ -130,6 +134,14 @@ func scanTimeline(projectDir, sessionID string, tl *Timeline, seen map[string]bo
 		}
 	}
 	return nil
+}
+
+// ScanSessionTimeline folds the main and subagent transcripts of one session
+// under projectDir into tl (span, turns, tool calls). seen is the caller's
+// dedupe set of message ids. It is the exported per-session form of the loop
+// ExtractTimeline runs after discovery.
+func ScanSessionTimeline(projectDir, sessionID string, tl *Timeline, seen map[string]bool) error {
+	return scanTimeline(projectDir, sessionID, tl, seen)
 }
 
 // ExtractTimeline reconstructs the wall-clock span and turn/tool-call counts

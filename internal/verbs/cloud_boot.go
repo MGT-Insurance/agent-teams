@@ -432,7 +432,11 @@ func (c *cloudBootCommon) bootRun(ctx *cli.Context, resume bool) error {
 		}
 	}
 
-	args = append(args, "--plugin-dir", pluginDir, "--disallowedTools", "AskUserQuestion")
+	args = append(args, "--plugin-dir", pluginDir)
+	for _, d := range extraCloudPluginDirs(os.Getenv(cloudExtraPluginsEnv), pluginDir, ctx.Stderr) {
+		args = append(args, "--plugin-dir", d)
+	}
+	args = append(args, "--disallowedTools", "AskUserQuestion")
 	args = append(args, driSessionArgs(prompt, driSystemPromptAppend+restoreSummary, model, "", "dri", id, "")...)
 	if err := c.Tmux(args...); err != nil {
 		return err

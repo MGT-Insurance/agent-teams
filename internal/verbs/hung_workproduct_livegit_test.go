@@ -72,6 +72,9 @@ func mustGitRepo(t *testing.T, dir string) {
 // require dir to be a git repo.
 func mustClaimedBeadRepo(t *testing.T, dir string) {
 	t.Helper()
+	if _, err := exec.LookPath("bd"); err != nil {
+		t.Skip("bd not on PATH: live-git work-product tests need a real bd")
+	}
 	run := func(args ...string) string {
 		t.Helper()
 		// bd init specifically requires an actual cwd change (cmd.Dir), not
