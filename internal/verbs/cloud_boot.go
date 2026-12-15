@@ -76,6 +76,9 @@ type cloudBootCommon struct {
 	// Diag runs a diagnostic command (free, dmesg) and returns its stdout; nil
 	// falls back to the real command with a timeout (see runDiagBounded).
 	Diag cloudDiagFunc `kong:"-"`
+	// ParkFS reads the files behind the park snapshot; zero value is the real
+	// filesystem.
+	ParkFS cloudParkFS `kong:"-"`
 }
 
 type cloudBootStartKong struct{ cloudBootCommon }
@@ -609,6 +612,7 @@ func (c *cloudBootCommon) pollLoop(ctx *cli.Context, id, sid, cwd string) error 
 	// stallPark parks the run when the files show no progress for c.Stall. The
 	// clock reads transcripts and task output, so it does not depend on the
 	// agents listing and runs on every poll path.
+	var leadPID *int
 	stallPark := func(leadStatus string) error {
 		now := c.Now()
 		clock.refresh(now, func() cloudActivity { return c.Activity(cwd, sid) })
@@ -616,6 +620,7 @@ func (c *cloudBootCommon) pollLoop(ctx *cli.Context, id, sid, cwd string) error 
 		if silent <= c.Stall {
 			return nil
 		}
+		c.logParkSnapshot(ctx, "stall-park", leadStatus, leadPID, sid, cwd)
 		if err := c.Tmux("kill-session", "-t", cloudBootTmuxName); err != nil {
 			fmt.Fprintf(ctx.Stderr, "cloud-boot: kill-session: %v\n", err)
 		}
@@ -677,8 +682,10 @@ func (c *cloudBootCommon) pollLoop(ctx *cli.Context, id, sid, cwd string) error 
 			}
 		}
 		leadStatus := "missing"
+		leadPID = nil
 		if lead != nil {
 			leadStatus = lead.Status
+			leadPID = lead.PID
 		}
 		if lead == nil {
 			idle = 0
@@ -703,6 +710,7 @@ func (c *cloudBootCommon) pollLoop(ctx *cli.Context, id, sid, cwd string) error 
 			continue
 		}
 		if idle >= c.IdlePolls {
+			c.logParkSnapshot(ctx, "idle-park", leadStatus, leadPID, sid, cwd)
 			if err := c.Tmux("kill-session", "-t", cloudBootTmuxName); err != nil {
 				fmt.Fprintf(ctx.Stderr, "cloud-boot: kill-session: %v\n", err)
 			}
