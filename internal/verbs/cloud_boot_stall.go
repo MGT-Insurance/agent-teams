@@ -62,29 +62,47 @@ type cloudActivity struct {
 // and its background-task output files. Missing files are normal and yield
 // zero times.
 func defaultCloudActivity(cwd, sid string) cloudActivity {
-	slug := cost.SlugifyCWD(cwd)
+	files := cloudActivityFiles(cwd, sid)
 	var act cloudActivity
-	if home, err := os.UserHomeDir(); err == nil {
-		dir := filepath.Join(home, ".claude", "projects", slug)
-		paths := []string{filepath.Join(dir, sid+".jsonl")}
-		if subs, err := filepath.Glob(filepath.Join(dir, sid, "subagents", "*.jsonl")); err == nil {
-			paths = append(paths, subs...)
+	for _, p := range append([]string{files.Lead}, files.Helpers...) {
+		if p == "" {
+			continue
 		}
-		for _, p := range paths {
-			if ts := newestTranscriptRecord(p); ts.After(act.Transcript) {
-				act.Transcript = ts
-			}
+		if ts := newestTranscriptRecord(p); ts.After(act.Transcript) {
+			act.Transcript = ts
 		}
 	}
-	outs, err := filepath.Glob(filepath.Join("/tmp", "claude-"+strconv.Itoa(os.Getuid()), slug, sid, "tasks", "*.output"))
-	if err == nil {
-		for _, p := range outs {
-			if fi, err := os.Stat(p); err == nil && fi.ModTime().After(act.TaskOutput) {
-				act.TaskOutput = fi.ModTime()
-			}
+	for _, p := range files.TaskOutputs {
+		if fi, err := os.Stat(p); err == nil && fi.ModTime().After(act.TaskOutput) {
+			act.TaskOutput = fi.ModTime()
 		}
 	}
 	return act
+}
+
+// cloudFiles lists the files that show the lead session working.
+type cloudFiles struct {
+	Lead        string   // lead transcript; empty when HOME is unknown
+	Helpers     []string // helper (subagent) transcripts
+	TaskOutputs []string // background-task output files
+}
+
+// cloudActivityFiles is the one place that knows where the lead's transcript,
+// its helper transcripts, and its background-task output live.
+func cloudActivityFiles(cwd, sid string) cloudFiles {
+	slug := cost.SlugifyCWD(cwd)
+	var f cloudFiles
+	if home, err := os.UserHomeDir(); err == nil {
+		dir := filepath.Join(home, ".claude", "projects", slug)
+		f.Lead = filepath.Join(dir, sid+".jsonl")
+		if subs, err := filepath.Glob(filepath.Join(dir, sid, "subagents", "*.jsonl")); err == nil {
+			f.Helpers = subs
+		}
+	}
+	if outs, err := filepath.Glob(filepath.Join("/tmp", "claude-"+strconv.Itoa(os.Getuid()), slug, sid, "tasks", "*.output")); err == nil {
+		f.TaskOutputs = outs
+	}
+	return f
 }
 
 // newestTranscriptRecord returns the timestamp of the last content-typed
