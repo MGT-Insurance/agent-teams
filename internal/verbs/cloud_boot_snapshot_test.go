@@ -62,11 +62,11 @@ func TestCloudBootParkSnapshotIdlePark(t *testing.T) {
 			t.Errorf("snapshot missing %q:\n%s", want, log)
 		}
 	}
-	if n := strings.Count(log, "park-snapshot reason="); n != 1 {
-		t.Errorf("snapshot blocks = %d, want 1", n)
+	if n := strings.Count(log, "park-snapshot reason=idle-park"); n != 1 {
+		t.Errorf("idle-park snapshot blocks = %d, want 1", n)
 	}
 	// Snapshot precedes the exit line.
-	if strings.Index(log, "park-snapshot") > strings.Index(log, "cloud-boot: exit ") {
+	if strings.LastIndex(log, "park-snapshot") > strings.Index(log, "cloud-boot: exit ") {
 		t.Errorf("snapshot logged after exit line")
 	}
 }
@@ -132,5 +132,49 @@ func TestCloudBootParkSnapshotStallPark(t *testing.T) {
 	wantExit(t, e.start(), cloudBootParkExit)
 	if !strings.Contains(e.stderr(), "park-snapshot reason=stall-park lead_status=busy") {
 		t.Errorf("missing stall snapshot:\n%s", e.stderr())
+	}
+}
+
+func firstNonBusyCount(e *cbEnv) int {
+	return strings.Count(e.stderr(), "park-snapshot reason=first-non-busy")
+}
+
+func TestCloudBootFirstNonBusySnapshotOnceOnIdle(t *testing.T) {
+	e := newCBEnv(t)
+	e.common.IdlePolls = 100
+	e.common.ParkFS = snapFS(e.common.Now())
+	e.leadSeq("sid-1", "busy", "shell", "idle", "waiting", "idle")
+	e.closeAt = 7
+	_ = e.start()
+	if n := firstNonBusyCount(e); n != 1 {
+		t.Errorf("first-non-busy blocks = %d, want 1:\n%s", n, e.stderr())
+	}
+	if !strings.Contains(e.stderr(), "reason=first-non-busy lead_status=idle") {
+		t.Errorf("snapshot should fire on first idle poll:\n%s", e.stderr())
+	}
+}
+
+func TestCloudBootFirstNonBusySnapshotSkipsBusyAndShell(t *testing.T) {
+	e := newCBEnv(t)
+	e.common.IdlePolls = 100
+	e.leadSeq("sid-1", "busy", "shell", "busy")
+	e.closeAt = 5
+	_ = e.start()
+	if n := firstNonBusyCount(e); n != 0 {
+		t.Errorf("first-non-busy blocks = %d, want 0", n)
+	}
+}
+
+func TestCloudBootFirstNonBusySnapshotFailSoft(t *testing.T) {
+	e := newCBEnv(t)
+	e.common.IdlePolls = 100
+	e.common.ParkFS = cloudParkFS{HomeDir: func() (string, error) { panic("kaboom") }}
+	e.leadSeq("sid-1", "idle", "idle")
+	e.closeAt = 4
+	if err := e.start(); err != nil {
+		t.Errorf("start failed after snapshot panic: %v", err)
+	}
+	if !strings.Contains(e.stderr(), "park-snapshot: aborted: kaboom") || firstNonBusyCount(e) != 0 {
+		t.Errorf("log:\n%s", e.stderr())
 	}
 }
