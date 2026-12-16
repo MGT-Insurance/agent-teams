@@ -16,6 +16,13 @@ const (
 	// POSessionsDir is the directory under $ATH holding the session markers,
 	// $ATH/po-sessions/<CLAUDE_CODE_SESSION_ID>.
 	POSessionsDir = "po-sessions"
+	// POChartersDir is the directory under $ATH holding each local PO's
+	// charter, $ATH/po-charters/<area>.md, a plain file tracked by git in the
+	// workspace repo (internal/po/doc.go section 9 item 6).
+	POChartersDir = "po-charters"
+	// POIdeaFile is the file under a PO's home holding the human's idea text,
+	// <home>/idea.md, written by ateam po start --idea only when absent.
+	POIdeaFile = "idea.md"
 )
 
 // PO reports whether iss is a local product-owner initiative and, if so, its

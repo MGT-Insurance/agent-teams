@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse hook: the product-owner fence. Denies the PO never-list (merge,
 # approve, push, gate/close/dispatch, bd writes, the DRI skills, rewriting the
-# charter) for a session that `ateam po startup` marked as a PO.
+# charter, including `ateam po charter write`, which only the steward runs) for a session that `ateam po startup` marked as a PO.
 #
 # OPT-IN ONLY: the session marker $ATH/po-sessions/<session_id> is the sole
 # trigger. No marker means exit 0 with no output before any ateam/bd call, so
@@ -70,6 +70,7 @@ denied_cmd() { # $1 = one command string
        { is '/merge([^A-Za-z0-9_-]|$)' || is 'event=(APPROVE|REQUEST_CHANGES)' || is '"event"[[:space:]]*:[[:space:]]*"(APPROVE|REQUEST_CHANGES)"'; }; then return 0
   elif is "${gitp}push${end}"; then return 0
   elif is "${cw}ateam[[:space:]]+(gate|clear-gate|close|dispatch|resume|reopen|handoff)${end}"; then return 0
+  elif is "${cw}ateam[[:space:]]+po[[:space:]]+charter[[:space:]]+write${end}"; then reason="po fence: the steward writes charters, after Eric's yes; mail it a kind: po-charter (skills/po/SKILL.md). Nothing ran."; return 0
   elif is "${cw}bd[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?(create|update|close)${end}"; then return 0
   fi
   return 1
@@ -99,6 +100,7 @@ charter=$(sed -n 's/^charter:[[:space:]]*//p' "$ATH/po-sessions/$sid" 2>/dev/nul
 charter_rp=""; [ -n "$charter" ] && charter_rp=$(realpath_of "$charter" 2>/dev/null || true)
 
 deny=0
+reason="po fence: a PO never merges, approves, pushes, gates, closes or dispatches (skills/po/SKILL.md, What you may write). Nothing ran."
 case "$tool_name" in
   Bash)
     command=$(printf '%s' "$payload" | jq -r '.tool_input.command // empty' 2>/dev/null || true)
@@ -129,6 +131,6 @@ esac
 
 [ "$deny" -eq 1 ] || exit 0
 
-jq -n --arg msg "po fence: a PO never merges, approves, pushes, gates, closes or dispatches (skills/po/SKILL.md, What you may write). Nothing ran." \
+jq -n --arg msg "$reason" \
   '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":$msg}}'
 exit 0

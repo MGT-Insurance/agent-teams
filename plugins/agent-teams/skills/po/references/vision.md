@@ -43,8 +43,8 @@ Record each proposal in the ledger with category `bold-proposal`, and record the
 
 ## Changing the charter
 
-You never edit the charter. If the owner agrees to a new goal, signal, direction or fence, draft the change as a pull request against the charter file and tell the owner in your topic that it is ready. The owner merges it. Nothing about the charter changes until they do. Until the merge, keep working to the old charter.
+You never edit the charter. If the owner agrees to a new goal, signal, direction or fence, talk it through with the owner in your topic. On their yes, send the charter proposal to the steward (format in `internal/po/doc.go` section 10; on a local host see `local-host.md`). You never write the charter or open its PR. Nothing about the charter changes until the steward says it is written. Until then, keep working to the old charter.
 
-Run `ateam po charter check` on your draft before you open the pull request, and put the reasoning and evidence in the pull request text so it stands without the conversation. Record the draft in the ledger with category `charter-change`.
+Run `ateam po charter check` on your draft before you send it, and put the reasoning and evidence in the proposal's `summary:` and the conversation so it stands on its own. Record the proposal in the ledger with category `charter-change`.
 
-A comment you leave on an initiative or run bead starts with the stamp line `po: note (not the owner's words): from <owner>/<agent> (internal|external)` (format in `plans-and-prs.md`; on a PR the tool adds it) and is advice. A charter-change pull request is not blocked by anything you do, and you do not request review or approval on it from anyone but the owner.
+A comment you leave on an initiative or run bead starts with the stamp line `po: note (not the owner's words): from <owner>/<agent> (internal|external)` (format in `plans-and-prs.md`; on a PR the tool adds it) and is advice. A charter proposal is not blocked by anything you do, and you ask for approval from no one but the owner.

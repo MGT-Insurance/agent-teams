@@ -25,7 +25,15 @@ func poStartRun(ctx *cli.Context, c *poStartKong) error {
 	if err := po.ValidateArea(c.Area); err != nil {
 		return cli.Usagef("ateam po start: %v", err)
 	}
-	charter, err := filepath.Abs(c.Charter)
+	charter := c.Charter
+	drafting := charter == ""
+	if drafting {
+		charter = filepath.Join(ctx.Home, initiative.POChartersDir, c.Area+".md")
+		if err := os.MkdirAll(filepath.Dir(charter), 0o755); err != nil {
+			return fmt.Errorf("ateam po start: %w", err)
+		}
+	}
+	charter, err := filepath.Abs(charter)
 	if err != nil {
 		return fmt.Errorf("ateam po start: %w", err)
 	}
@@ -33,18 +41,22 @@ func poStartRun(ctx *cli.Context, c *poStartKong) error {
 		return cli.Usagef("ateam po start: charter path %q contains whitespace or control characters; move the charter to a plain path", charter)
 	}
 	data, err := os.ReadFile(charter)
-	if err != nil {
+	switch {
+	case err != nil && drafting && os.IsNotExist(err):
+		// Drafting mode: the charter does not exist yet.
+	case err != nil:
 		return fmt.Errorf("ateam po start: %w", err)
-	}
-	ch, viol := po.CheckCharter(data)
-	if len(viol) > 0 {
-		for _, v := range viol {
-			fmt.Fprintf(ctx.Stderr, "%s: %s\n", v.Rule, v.Msg)
+	default:
+		ch, viol := po.CheckCharter(data)
+		if len(viol) > 0 {
+			for _, v := range viol {
+				fmt.Fprintf(ctx.Stderr, "%s: %s\n", v.Rule, v.Msg)
+			}
+			return cli.Usagef("ateam po start: charter %s is invalid", charter)
 		}
-		return cli.Usagef("ateam po start: charter %s is invalid", charter)
-	}
-	if ch.Area != c.Area {
-		return cli.Usagef("ateam po start: charter area %q does not match %q", ch.Area, c.Area)
+		if ch.Area != c.Area {
+			return cli.Usagef("ateam po start: charter area %q does not match %q", ch.Area, c.Area)
+		}
 	}
 
 	var open []bd.Issue
@@ -74,6 +86,12 @@ func poStartRun(ctx *cli.Context, c *poStartKong) error {
 		}
 	}
 
+	if c.Idea != "" {
+		if err := poWriteIdea(ctx, c.Area, c.Idea); err != nil {
+			return err
+		}
+	}
+
 	resume := c.resume
 	if resume == nil {
 		resume = newProductionResumeKong()
@@ -90,6 +108,31 @@ func poStartRun(ctx *cli.Context, c *poStartKong) error {
 	fmt.Fprintf(ctx.Stdout, "initiative_id: %s\n", id)
 	fmt.Fprintf(ctx.Stdout, "home: %s\n", poHome(ctx, c.Area))
 	fmt.Fprintf(ctx.Stdout, "handle: %s%s\n", initiative.POHandlePrefix, c.Area)
+	return nil
+}
+
+// poWriteIdea writes <home>/idea.md only when it is absent.
+func poWriteIdea(ctx *cli.Context, area, idea string) error {
+	home := poHome(ctx, area)
+	if err := os.MkdirAll(home, 0o755); err != nil {
+		return fmt.Errorf("ateam po start: create home: %w", err)
+	}
+	path := filepath.Join(home, initiative.POIdeaFile)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if os.IsExist(err) {
+		fmt.Fprintf(ctx.Stderr, "ateam po start: note: %s already exists; --idea ignored\n", path)
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("ateam po start: %w", err)
+	}
+	_, werr := f.WriteString(idea + "\n")
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		return fmt.Errorf("ateam po start: %w", werr)
+	}
 	return nil
 }
 
