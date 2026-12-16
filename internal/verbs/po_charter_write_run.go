@@ -1,6 +1,7 @@
 package verbs
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -24,7 +25,7 @@ func poCharterWriteRun(ctx *cli.Context, c *poCharterWriteKong) error {
 	if role := os.Getenv("ATEAM_ROLE"); role == "po" {
 		return cli.Usagef("%s: refused: ATEAM_ROLE is po; only the steward may write a charter", verb)
 	}
-	raw, sender, err := charterMailSource(ctx, c)
+	raw, sender, assignee, err := charterMailSource(ctx, c)
 	if err != nil {
 		return err
 	}
@@ -63,6 +64,9 @@ func poCharterWriteRun(ctx *cli.Context, c *poCharterWriteKong) error {
 	if c.MailID != "" && sender != mail.PO {
 		return cli.Usagef("%s: refused: message %s is from %q, not %s", verb, c.MailID, sender, mail.PO)
 	}
+	if c.MailID != "" && assignee != StewardHandle {
+		return cli.Usagef("%s: refused: message %s was addressed to %q, not %s", verb, c.MailID, assignee, StewardHandle)
+	}
 	if mail.Charter != registered {
 		return cli.Usagef("%s: refused: mail charter %q is not the registered charter %q", verb, mail.Charter, registered)
 	}
@@ -80,18 +84,6 @@ func poCharterWriteRun(ctx *cli.Context, c *poCharterWriteKong) error {
 		return cli.Usagef("%s: refused: charter area %q does not match %q", verb, ch.Area, area)
 	}
 
-	prior, rerr := os.ReadFile(path)
-	exists := rerr == nil
-	if rerr != nil && !os.IsNotExist(rerr) {
-		return fmt.Errorf("%s: %w", verb, rerr)
-	}
-	switch {
-	case mail.Change == po.CharterChangeNew && exists:
-		return cli.Usagef("%s: refused: change is new but %s already exists", verb, path)
-	case mail.Change == po.CharterChangeEdit && !exists:
-		return cli.Usagef("%s: refused: change is edit but %s does not exist", verb, path)
-	}
-
 	g := gitutil.New()
 	top, err := g.RepoRoot(home)
 	if err != nil {
@@ -102,6 +94,23 @@ func poCharterWriteRun(ctx *cli.Context, c *poCharterWriteKong) error {
 	}
 	if br, err := g.CurrentBranch(home); err != nil || br != "main" {
 		return cli.Usagef("%s: refused: %s is on branch %q, not main", verb, home, br)
+	}
+	if err := syncMainFromOrigin(ctx, g, home); err != nil {
+		return cli.Usagef("%s: %v", verb, err)
+	}
+
+	prior, rerr := os.ReadFile(path)
+	exists := rerr == nil
+	if rerr != nil && !os.IsNotExist(rerr) {
+		return fmt.Errorf("%s: %w", verb, rerr)
+	}
+	switch {
+	case mail.Change == po.CharterChangeNew && exists:
+		return cli.Usagef("%s: refused: change is new but %s already exists", verb, path)
+	case mail.Change == po.CharterChangeEdit && !exists:
+		return cli.Usagef("%s: refused: change is edit but %s does not exist", verb, path)
+	case mail.Change == po.CharterChangeEdit && bytes.Equal(prior, mail.File):
+		return cli.Usagef("%s: refused: charter unchanged", verb)
 	}
 
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -137,36 +146,60 @@ func poCharterWriteRun(ctx *cli.Context, c *poCharterWriteKong) error {
 // reads the message bead's body from the workspace itself, so the steward
 // never retypes the charter; the sender is the "from:" note `ateam mail send`
 // records (the same signal the steward's envelope guard trusts).
-func charterMailSource(ctx *cli.Context, c *poCharterWriteKong) ([]byte, string, error) {
+func charterMailSource(ctx *cli.Context, c *poCharterWriteKong) ([]byte, string, string, error) {
 	const verb = "ateam po charter write"
 	switch {
 	case c.Mail != "" && c.MailID != "":
-		return nil, "", cli.Usagef("%s: give exactly one of --mail and --mail-id", verb)
+		return nil, "", "", cli.Usagef("%s: give exactly one of --mail and --mail-id", verb)
 	case c.Mail == "" && c.MailID == "":
-		return nil, "", cli.Usagef("%s: give --mail <file> or --mail-id <id>", verb)
+		return nil, "", "", cli.Usagef("%s: give --mail <file> or --mail-id <id>", verb)
 	case c.Mail != "":
 		raw, err := os.ReadFile(c.Mail)
 		if err != nil {
-			return nil, "", fmt.Errorf("%s: %w", verb, err)
+			return nil, "", "", fmt.Errorf("%s: %w", verb, err)
 		}
-		return raw, "", nil
+		return raw, "", "", nil
 	}
 	var found []bd.Issue
 	if err := ctx.BD.RunJSON(&found, "show", c.MailID, "--json"); err != nil {
-		return nil, "", fmt.Errorf("%s: read message %s: %w", verb, c.MailID, err)
+		return nil, "", "", fmt.Errorf("%s: read message %s: %w", verb, c.MailID, err)
 	}
 	if len(found) != 1 || found[0].ID != c.MailID {
-		return nil, "", cli.Usagef("%s: refused: message %s not found", verb, c.MailID)
+		return nil, "", "", cli.Usagef("%s: refused: message %s not found", verb, c.MailID)
 	}
 	msg := found[0]
 	if msg.IssueType != "message" {
-		return nil, "", cli.Usagef("%s: refused: %s is not a message", verb, c.MailID)
+		return nil, "", "", cli.Usagef("%s: refused: %s is not a message", verb, c.MailID)
 	}
 	sender := senderFromNotes(msg.Notes)
 	if sender == "" {
 		sender = msg.CreatedBy
 	}
-	return []byte(msg.Description), sender, nil
+	return []byte(msg.Description), sender, msg.Assignee, nil
+}
+
+// syncMainFromOrigin brings the workspace's main up to origin/main before the
+// charter is written, so the single publish push is not rejected non-ff when
+// another machine has pushed. A fetch failure (offline) does not refuse; a
+// diverged main or a failed fast-forward does, before anything is written.
+func syncMainFromOrigin(ctx *cli.Context, g *gitutil.Runner, home string) error {
+	if err := g.Fetch(home, "origin", "main"); err != nil {
+		return nil
+	}
+	ahead, behind, err := g.AheadBehind(home, "origin/main")
+	if err != nil || behind == 0 {
+		return nil
+	}
+	const diverged = "refused: workspace main has diverged from origin/main; sync ~/.agent-teams first"
+	if ahead > 0 {
+		return fmt.Errorf(diverged)
+	}
+	short, err := g.FastForward(home, "origin/main")
+	if err != nil {
+		return fmt.Errorf(diverged)
+	}
+	fmt.Fprintf(ctx.Stderr, "synced: origin/main %s\n", short)
+	return nil
 }
 
 func samePath(a, b string) bool {

@@ -210,7 +210,8 @@
 //     (--mail-id <id> | --mail <file>), exactly one: the only writer of a
 //     local charter, run by the steward; it refuses when ATEAM_ROLE=po.
 //     --mail-id reads the message bead's body from the workspace (no retyped
-//     copy) and refuses unless the message's recorded sender is the mail's po.
+//     copy) and refuses unless the message's recorded sender is the mail's po
+//     and its recorded recipient (the bead assignee) is steward.
 //     --mail is the same parse from a file, for tests and manual use.
 //
 //     CHARTER STORAGE (ruled 2026-12-16, Eric: "I would want charters to be
@@ -227,6 +228,13 @@
 //     staged, modified or untracked file; --no-verify skips the beads
 //     pre-commit hook (precedent internal/verbs/cloud_boot_wip.go:178).
 //     (c) PUBLISH the commit.
+//     SYNC BEFORE WRITE: before step (a) the verb runs git fetch origin main
+//     (no hooks). If local main is behind origin/main it fast-forwards with
+//     merge --ff-only (a note "synced: origin/main <short>" goes to stderr;
+//     stdout is unchanged). If main has diverged or the ff fails it refuses
+//     "workspace main has diverged from origin/main; sync ~/.agent-teams
+//     first". A fetch failure (offline) does not refuse. An edit whose bytes
+//     equal the existing charter refuses "charter unchanged".
 //     The verb refuses (non-zero, nothing written) when the registered
 //     charter path is not exactly $ATH/po-charters/<area>.md, when $ATH is
 //     not the top of a git work tree, or when $ATH's HEAD is not main. If

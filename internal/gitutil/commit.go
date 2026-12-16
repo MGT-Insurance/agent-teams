@@ -2,6 +2,7 @@ package gitutil
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -66,4 +67,40 @@ func (r *Runner) PushHead(repoRoot, remote, ref string) error {
 		}
 	}
 	return fmt.Errorf("%s", oneLine(string(errOut), err))
+}
+
+// Fetch fetches branch from remote (fetch runs no client hooks).
+func (r *Runner) Fetch(repoRoot, remote, branch string) error {
+	_, err := r.git("-C", repoRoot, "fetch", "-q", remote, branch)
+	return err
+}
+
+// AheadBehind returns how many commits HEAD has that ref lacks (ahead) and
+// how many ref has that HEAD lacks (behind).
+func (r *Runner) AheadBehind(repoRoot, ref string) (ahead, behind int, err error) {
+	out, err := r.git("-C", repoRoot, "rev-list", "--left-right", "--count", "HEAD..."+ref)
+	if err != nil {
+		return 0, 0, err
+	}
+	f := strings.Fields(out)
+	if len(f) != 2 {
+		return 0, 0, fmt.Errorf("unexpected rev-list output %q", out)
+	}
+	if ahead, err = strconv.Atoi(f[0]); err != nil {
+		return 0, 0, err
+	}
+	if behind, err = strconv.Atoi(f[1]); err != nil {
+		return 0, 0, err
+	}
+	return ahead, behind, nil
+}
+
+// FastForward merges ref into the checked-out branch with --ff-only and no
+// hooks, and returns the short SHA of the new HEAD. It works with a dirty
+// tree; git itself refuses if a dirty file would be overwritten.
+func (r *Runner) FastForward(repoRoot, ref string) (string, error) {
+	if _, err := r.git("-C", repoRoot, "-c", "core.hooksPath=/dev/null", "merge", "-q", "--ff-only", ref); err != nil {
+		return "", err
+	}
+	return r.git("-C", repoRoot, "rev-parse", "--short", "HEAD")
 }

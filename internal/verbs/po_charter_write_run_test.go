@@ -318,12 +318,13 @@ func TestCharterWrite_CommitFailureRestores(t *testing.T) {
 
 func TestCharterWrite_PublishFailureExitsZero(t *testing.T) {
 	f := newCharterFixture(t)
-	other := filepath.Join(t.TempDir(), "other")
-	poGitT(t, filepath.Dir(other), "clone", "-q", f.remote, other)
-	writeFileT(t, filepath.Join(other, "x.txt"), "x\n")
-	poGitT(t, other, "add", "-A")
-	poGitT(t, other, "commit", "-q", "-m", "advance")
-	poGitT(t, other, "push", "-q", "origin", "HEAD:refs/heads/main")
+	// Fetch succeeds (so the sync step passes), then the push is rejected by a
+	// pre-receive hook on the remote.
+	hook := filepath.Join(f.remote, "hooks", "pre-receive")
+	writeFileT(t, hook, "#!/bin/sh\necho nope >&2\nexit 1\n")
+	if err := os.Chmod(hook, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	remoteBefore := poGitT(t, f.remote, "rev-parse", "refs/heads/main")
 	before := f.head()
 
@@ -331,7 +332,7 @@ func TestCharterWrite_PublishFailureExitsZero(t *testing.T) {
 		t.Fatalf("publish failure must exit 0: %v", err)
 	}
 	lines := strings.Split(strings.TrimRight(f.out.String(), "\n"), "\n")
-	if len(lines) != 5 || !strings.HasPrefix(lines[4], "published: failed: ") || !strings.Contains(lines[4], "rejected") {
+	if len(lines) != 5 || !strings.HasPrefix(lines[4], "published: failed: ") {
 		t.Errorf("output = %q", lines)
 	}
 	if f.head() == before {
@@ -352,7 +353,7 @@ func (f *charterFixture) addMsg(mailPath, notes, typ string) string {
 		f.msgs = map[string]bd.Issue{}
 	}
 	id := "at-wisp-m" + strings.Repeat("x", len(f.msgs)+1)
-	f.msgs[id] = bd.Issue{ID: id, IssueType: typ, Notes: notes, Description: string(body)}
+	f.msgs[id] = bd.Issue{ID: id, IssueType: typ, Assignee: StewardHandle, Notes: notes, Description: string(body)}
 	return id
 }
 
@@ -390,6 +391,13 @@ func TestCharterWrite_MailIDRefusals(t *testing.T) {
 		{"other area sender", func(f *charterFixture) *poCharterWriteKong {
 			return &poCharterWriteKong{MailID: f.addMsg(f.mail(mailOpts{}), "from: po-other", "message")}
 		}, `is from "po-other"`},
+		{"not addressed to steward", func(f *charterFixture) *poCharterWriteKong {
+			id := f.addMsg(f.mail(mailOpts{}), "from: po-quoting", "message")
+			m := f.msgs[id]
+			m.Assignee = "at-other"
+			f.msgs[id] = m
+			return &poCharterWriteKong{MailID: id}
+		}, `addressed to "at-other", not steward`},
 		{"not a message", func(f *charterFixture) *poCharterWriteKong {
 			return &poCharterWriteKong{MailID: f.addMsg(f.mail(mailOpts{}), "from: po-quoting", "task")}
 		}, "is not a message"},
@@ -406,5 +414,85 @@ func TestCharterWrite_MailIDRefusals(t *testing.T) {
 				t.Error("something was written or committed")
 			}
 		})
+	}
+}
+
+// pushFromOther advances the remote main from a second clone and returns the
+// new remote SHA.
+func pushFromOther(t *testing.T, f *charterFixture, file string) string {
+	t.Helper()
+	other := filepath.Join(t.TempDir(), "other")
+	poGitT(t, filepath.Dir(other), "clone", "-q", f.remote, other)
+	writeFileT(t, filepath.Join(other, file), "x\n")
+	poGitT(t, other, "add", "-A")
+	poGitT(t, other, "commit", "-q", "-m", "advance")
+	poGitT(t, other, "push", "-q", "origin", "HEAD:refs/heads/main")
+	return poGitT(t, f.remote, "rev-parse", "refs/heads/main")
+}
+
+func TestCharterWrite_BehindOriginFastForwardsThenPushes(t *testing.T) {
+	f := newCharterFixture(t)
+	remote := pushFromOther(t, f, "x.txt")
+	if err := f.run(f.mail(mailOpts{})); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimRight(f.out.String(), "\n"), "\n")
+	if len(lines) != 5 || lines[4] != "published: origin/main" {
+		t.Errorf("stdout = %q", lines)
+	}
+	if !strings.Contains(f.err.String(), "synced: origin/main") {
+		t.Errorf("stderr = %q", f.err.String())
+	}
+	if got := poGitT(t, f.ws, "rev-parse", "HEAD~1"); got != remote {
+		t.Errorf("charter commit not on top of origin: %s vs %s", got, remote)
+	}
+	if got := poGitT(t, f.remote, "rev-parse", "refs/heads/main"); got != f.head() {
+		t.Error("remote not advanced to the charter commit")
+	}
+	if got := f.seededLines(); got != seededStatus {
+		t.Errorf("unrelated files disturbed: %q", got)
+	}
+}
+
+func TestCharterWrite_DivergedRefusesNothingWritten(t *testing.T) {
+	f := newCharterFixture(t)
+	pushFromOther(t, f, "x.txt")
+	poGitT(t, f.ws, "commit", "-q", "--allow-empty", "-m", "local only")
+	head := f.head()
+	err := f.run(f.mail(mailOpts{}))
+	if err == nil || !strings.Contains(err.Error(), "workspace main has diverged from origin/main; sync ~/.agent-teams first") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, serr := os.Stat(f.registry); serr == nil || f.head() != head {
+		t.Error("something was written or committed")
+	}
+}
+
+func TestCharterWrite_OfflineFetchProceeds(t *testing.T) {
+	f := newCharterFixture(t)
+	if err := os.RemoveAll(f.remote); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.run(f.mail(mailOpts{})); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimRight(f.out.String(), "\n"), "\n")
+	if len(lines) != 5 || !strings.HasPrefix(lines[4], "published: failed: ") {
+		t.Errorf("stdout = %q", lines)
+	}
+}
+
+func TestCharterWrite_EditUnchangedRefuses(t *testing.T) {
+	f := newCharterFixture(t)
+	if err := f.run(f.mail(mailOpts{})); err != nil {
+		t.Fatal(err)
+	}
+	head := f.head()
+	err := f.run(f.mail(mailOpts{change: "edit"}))
+	if err == nil || !strings.Contains(err.Error(), "refused: charter unchanged") {
+		t.Fatalf("err = %v", err)
+	}
+	if f.head() != head {
+		t.Error("committed on a no-change edit")
 	}
 }
