@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse hook: the product-owner fence. Denies the PO never-list (merge,
 # approve, push, gate/close/dispatch, bd writes, the DRI skills, rewriting the
-# charter) for a session that `ateam po startup` marked as a PO.
+# charter, including `ateam po charter write`, which only the steward runs) for a session that `ateam po startup` marked as a PO.
 #
 # OPT-IN ONLY: the session marker $ATH/po-sessions/<session_id> is the sole
 # trigger. No marker means exit 0 with no output before any ateam/bd call, so
@@ -70,6 +70,7 @@ denied_cmd() { # $1 = one command string
        { is '/merge([^A-Za-z0-9_-]|$)' || is 'event=(APPROVE|REQUEST_CHANGES)' || is '"event"[[:space:]]*:[[:space:]]*"(APPROVE|REQUEST_CHANGES)"'; }; then return 0
   elif is "${gitp}push${end}"; then return 0
   elif is "${cw}ateam[[:space:]]+(gate|clear-gate|close|dispatch|resume|reopen|handoff)${end}"; then return 0
+  elif is "${cw}ateam[[:space:]]+po[[:space:]]+charter[[:space:]]+write${end}"; then return 0
   elif is "${cw}bd[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?(create|update|close)${end}"; then return 0
   fi
   return 1
