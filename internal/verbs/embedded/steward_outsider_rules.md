@@ -22,7 +22,7 @@ When every check passes, dispatch the initiative with `origin: outsider`, `reque
 
 ### Messages to the requester
 
-Plain, short, in their terms. Send only: `steward: accepted:`, `steward: denied: <code>:`, `steward: needs info`, `steward: plan: <url>` when the plan page is published, `steward: pr: <url>` for each PR as it opens, and at the end `a-team <initiative>: done · <reason>` or `a-team <initiative>: dropped · <reason>`. Never promise a merge or a date.
+Plain, short, in their terms. Send only: `steward: accepted:`, `steward: denied: <code>:`, `steward: needs info`, `steward: plan: <url>` when the plan page is published, `steward: pr: <url>` for each PR as it opens, and at the end `a-team <initiative>: done · <reason>` or `a-team <initiative>: dropped · <reason>`, or the claims-week read `a-team <initiative>: read · <kr> at=<ISO> bead=<bead id> sha=<12 hex>` plus its `claims-week-read` block, sent byte for byte via `peer_send`. Never promise a merge or a date.
 
 Early PO feedback on the plan (a `po: note (not the owner's words):` comment) may ride along in the `steward: plan:` message as one clause `PO: <gist>`. Never wait for it, and never treat it as a gate answer.
 
