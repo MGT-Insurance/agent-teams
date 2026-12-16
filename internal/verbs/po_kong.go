@@ -16,11 +16,21 @@ type poCmd struct {
 	Charter poCharterCmd  `cmd:"" name:"charter" help:"PO charter tooling."`
 	State   poStateCmd    `cmd:"" name:"state" help:"Per-PO state in the hosted store."`
 	Startup poStartupKong `cmd:"" name:"startup" help:"Print the PO's startup text: charter, view, persona, open commitments, claims, ledger stats, learnings."`
+	Start   poStartKong   `cmd:"" name:"start" help:"Register (or find) the local PO initiative for an area and launch its session."`
 }
 
 type poCharterCmd struct {
 	Check poCharterCheckKong `cmd:"" name:"check" help:"Parse and validate a PO charter file."`
+	Write poCharterWriteKong `cmd:"" name:"write" help:"Save a po-charter mail's charter file: write, commit only that path in the workspace repo, publish (steward only)."`
 }
+
+// poCharterWriteKong is `ateam po charter write (--mail <file> | --mail-id <id>)`.
+type poCharterWriteKong struct {
+	Mail   string `name:"mail" xor:"src" help:"File holding the kind: po-charter mail body."`
+	MailID string `name:"mail-id" xor:"src" help:"Id of the po-charter message bead; its body is read from the workspace and its sender must be po-<area>."`
+}
+
+func (c *poCharterWriteKong) Run(ctx *cli.Context) error { return poCharterWriteRun(ctx, c) }
 
 type poStateCmd struct {
 	Get  poStateGetKong  `cmd:"" name:"get" help:"Print the value at one per-PO state key."`
@@ -68,3 +78,16 @@ type poStartupKong struct {
 }
 
 func (c *poStartupKong) Run(ctx *cli.Context) error { return poStartupRun(ctx, c) }
+
+// poStartKong is `ateam po start <area> [--charter F] [--idea T] [--supersede]`.
+type poStartKong struct {
+	Area      string `arg:"" name:"area" help:"PO area (kebab-case)."`
+	Charter   string `name:"charter" help:"Charter file path (default: $ATH/po-charters/<area>.md; a missing file means drafting)."`
+	Idea      string `name:"idea" help:"The idea text; written to <home>/idea.md only when that file is absent."`
+	Supersede bool   `name:"supersede" help:"Stop a live session on this PO first, then relaunch."`
+
+	// resume is the launch seam; nil means the production resumeKong.
+	resume *resumeKong `kong:"-"`
+}
+
+func (c *poStartKong) Run(ctx *cli.Context) error { return poStartRun(ctx, c) }

@@ -481,6 +481,11 @@ func scanHung(ctx *cli.Context, agentsFunc agentsJSONFunc, now func() time.Time,
 	out := make([]hungScanEntry, 0, len(issues))
 
 	for _, iss := range issues {
+		// A local PO is idle by design between wakes; it is never STUCK, so it
+		// gets no entry and no anchor.
+		if _, _, ok := initiative.PO(iss); ok {
+			continue
+		}
 		f := initiative.Of(iss)
 		wt := f.Worktree
 		mode := f.Mode

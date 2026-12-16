@@ -44,6 +44,17 @@ import (
 // this predicate never errors, matching claimsLocallyFunc's bool-only
 // signature.
 func claimsInitiativeLocally(iss bd.Issue) bool {
+	if _, _, ok := initiative.PO(iss); ok {
+		// A local PO has no repo checkout: its worktree: is its home
+		// directory (internal/po/doc.go section 9), so this machine owns it
+		// iff that directory exists here.
+		wt := initiative.Of(iss).Worktree
+		if wt == "" {
+			return false
+		}
+		fi, err := os.Stat(wt)
+		return err == nil && fi.IsDir()
+	}
 	f := initiative.Of(iss)
 	wt := f.Worktree
 	repo := f.Repo

@@ -337,8 +337,11 @@ export function deriveAlert(input: {
   session: SessionState | null;
   worktreeExists: boolean;
   status: string;
+  // A product owner is idle between wakes by design (it resumes on mail), so an
+  // open PO with no/dead session is not stalled.
+  isPO?: boolean;
 }): Alert | null {
-  const { sessionCount, needsHuman, session, worktreeExists, status } = input;
+  const { sessionCount, needsHuman, session, worktreeExists, status, isPO } = input;
 
   // Multiple session entries on one worktree is a conflict — wins over the rest.
   if (sessionCount > 1) {
@@ -377,6 +380,8 @@ export function deriveAlert(input: {
     }
     return null; // completed
   }
+
+  if (isPO && (kind === "none" || kind === "dead")) return null;
 
   if (kind === "none" && onMachine) {
     return {
@@ -443,7 +448,8 @@ export function buildInitiativeNodes(
       const delivery = deriveDelivery(initiative);
       const signal = deriveSessionSignal(session);
       const needsHuman = deriveNeedsHuman(delivery, signal, gate, worktreeExists);
-      const alert = deriveAlert({ sessionCount, needsHuman, session, worktreeExists, status: initiative.status });
+      const isPO = initiative.fields?.["po-area"] !== undefined && initiative.fields?.["charter"] !== undefined;
+      const alert = deriveAlert({ sessionCount, needsHuman, session, worktreeExists, status: initiative.status, isPO });
 
       return { initiative, session, activity, phase, delivery, needsHuman, worktreeExists, sessionCount, alert };
     } catch (err) {

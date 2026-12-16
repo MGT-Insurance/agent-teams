@@ -2754,6 +2754,49 @@ describe("buildInbox — merge semantics: gate row also carrying an alert (agent
   });
 });
 
+describe("PO alert suppression (agent-teams-1tzh.24)", () => {
+  const poFields = { "po-area": "billing", charter: "/c/billing.md" };
+  const withFields = (id: string, extra: Record<string, unknown>): ParsedInitiative => ({
+    id,
+    title: `Initiative ${id}`,
+    description: `worktree: /wt/${id}`,
+    notes: "",
+    status: "open",
+    priority: "2",
+    issue_type: "task",
+    owner: "eric",
+    created_at: "2026-07-03T00:00:00Z",
+    updated_at: "2026-07-03T00:00:00Z",
+    problem: "",
+    repo: "/repo",
+    worktree: `/wt/${id}`,
+    branch: id,
+    team: `t-${id}`,
+    mode: "bg",
+    prs: [],
+    prReviews: [],
+    epic: null,
+    fields: extra,
+  });
+
+  it("PO with no session -> null alert", () => {
+    const nodes = buildInitiativeNodes([withFields("po-1", poFields)], [], new Set(), () => true);
+    expect(nodes[0]?.alert).toBeNull();
+  });
+
+  it("same fields minus po-area -> existing stalled alert", () => {
+    const nodes = buildInitiativeNodes([withFields("po-2", { charter: "/c/billing.md" })], [], new Set(), () => true);
+    expect(nodes[0]?.alert?.reason).toBe("Open with a worktree on this machine, but nothing is running — stalled.");
+  });
+
+  it("PO with a dead session -> null alert; non-PO dead session -> low alert", () => {
+    const init = withFields("po-3", poFields);
+    const dead: SessionState = { sessionId: "s-d", kind: "background", cwd: init.worktree, startedAt: 0 };
+    expect(buildInitiativeNodes([init], [dead], new Set(), () => true)[0]?.alert).toBeNull();
+    expect(buildInitiativeNodes([withFields("x-3", {})], [{ ...dead, cwd: "/wt/x-3" }], new Set(), () => true)[0]?.alert?.level).toBe("low");
+  });
+});
+
 // ---- extractLatestAsk: edge cases (agent-teams-oc3p) -------------------------
 //
 // Core-path tests (basic parsing, last-valid-wins for decision, unclosed blocks)

@@ -18,6 +18,7 @@ import (
 	"github.com/mgt-insurance/agent-teams/internal/bd"
 	"github.com/mgt-insurance/agent-teams/internal/cli"
 	"github.com/mgt-insurance/agent-teams/internal/initiative"
+	"github.com/mgt-insurance/agent-teams/internal/po"
 	"github.com/mgt-insurance/agent-teams/internal/repoconfig"
 	"github.com/mgt-insurance/agent-teams/internal/sessionruntime"
 	"github.com/mgt-insurance/agent-teams/internal/workspace"
@@ -150,6 +151,18 @@ func (c *sendKong) Run(ctx *cli.Context) error {
 		if _, hosted := bd.HostedServer(ctx.Home); hosted {
 			return c.sendBridgeFromCloudSteward(ctx)
 		}
+	}
+
+	// A local PO is addressed by the stable handle po-<area>. This sits after
+	// every Dispatcher-run branch so inside a run nothing local is looked up,
+	// and only a handle that names a valid area is touched: at-ids, "steward"
+	// and the other reserved handles pass through unchanged.
+	if area, ok := poHandleArea(c.RecipientID); ok {
+		id, err := resolvePOHandle(ctx, area)
+		if err != nil {
+			return err
+		}
+		c.RecipientID = id
 	}
 
 	sender := resolveSender(ctx, c.Sender)
@@ -1314,4 +1327,37 @@ func markMessageRead(ctx *cli.Context, msgID, myID, ts string) error {
 		return fmt.Errorf("close message: %w", err)
 	}
 	return nil
+}
+
+// poHandleArea reports the area named by a po-<area> mail handle. A recipient
+// that does not start with the prefix, or whose remainder is not a valid area,
+// is not a PO handle.
+func poHandleArea(recipient string) (string, bool) {
+	area, ok := strings.CutPrefix(recipient, initiative.POHandlePrefix)
+	if !ok || po.ValidateArea(area) != nil {
+		return "", false
+	}
+	return area, true
+}
+
+// resolvePOHandle returns the id of the one open initiative whose po-area is
+// area. Zero or several matches are errors and nothing is sent.
+func resolvePOHandle(ctx *cli.Context, area string) (string, error) {
+	issues, err := listOpenIssues(ctx, false)
+	if err != nil {
+		return "", fmt.Errorf("ateam send: resolve %s%s: %w", initiative.POHandlePrefix, area, err)
+	}
+	var ids []string
+	for _, iss := range issues {
+		if a, _, ok := initiative.PO(iss); ok && a == area {
+			ids = append(ids, iss.ID)
+		}
+	}
+	switch len(ids) {
+	case 0:
+		return "", fmt.Errorf("ateam send: no PO for area %s; start one with ateam po start", area)
+	case 1:
+		return ids[0], nil
+	}
+	return "", fmt.Errorf("ateam send: more than one PO for area %s: %s; nothing sent", area, strings.Join(ids, ", "))
 }
