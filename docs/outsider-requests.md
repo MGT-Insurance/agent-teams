@@ -79,6 +79,9 @@ Steward autonomous gate-answer comments on a run (the DRI trust rule, section 9)
 Steward close-out mail to the requester:
 
 - `a-team <initiative>: done · <reason>` or `a-team <initiative>: dropped · <reason>`
+- `a-team <initiative>: read · <kr> at=<ISO> bead=<bead id> sha=<first 12 hex of block sha>`, followed by one fenced `claims-week-read` block (claims-week read mail)
+
+The steward sends the `claims-week-read` block byte for byte via `peer_send`, unchanged; Dispatcher refuses a changed one.
 
 The reason carries `· est. cost ~$X (billed figure follows)` when the DRI closed with `ateam close --with-cost`: the estimate comes first, and the billed number replaces it once the ledger has it (billed cost lags up to about three nights).
 
