@@ -800,6 +800,14 @@ func (c *resumeKong) Run(ctx *cli.Context) error {
 	// rather than by two independent parses that could disagree.
 	prURL, isReview := initiative.ReviewPRURL(issue)
 
+	// A PO's home dir is not a git worktree: recreate it with MkdirAll, never
+	// via recreateWorktree (internal/po/doc.go section 9 item 1).
+	if _, _, isPO := initiative.PO(issue); isPO {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return fmt.Errorf("ateam resume: create PO home %s: %w", dir, err)
+		}
+	}
+
 	if _, err := os.Stat(dir); err != nil {
 		if err := c.recreateWorktree(ctx, f, dir, isReview, prURL); err != nil {
 			return err
@@ -911,6 +919,16 @@ func (c *resumeKong) Run(ctx *cli.Context) error {
 		// and dispatch-review-pr's own launch-prompt choice for the same
 		// initiative kind.
 		launchErr = c.launchRaw(ctx, dir, "/agent-teams:review-pr "+c.ID, "sonnet", "", "dri", c.ID)
+	} else if area, charter, ok := initiative.PO(issue); ok {
+		// Local PO host (internal/po/doc.go section 9 item 5): a PO-shaped
+		// initiative relaunches the po skill, role po, on the same configured
+		// model slot a DRI gets (claude_dri_model). No advisor for a PO, so
+		// use_advisors does not apply; a config read error is propagated.
+		poModel, _, err := workspaceconfig.ClaudeDriModel(ctx.Home)
+		if err != nil {
+			return err
+		}
+		launchErr = c.launchRaw(ctx, dir, "/agent-teams:po "+area+" --charter "+charter, poModel, "", "po", c.ID)
 	} else {
 		launchErr = c.launch(ctx, dir, c.ID, "dri", c.ID)
 	}

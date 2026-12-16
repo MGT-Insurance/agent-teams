@@ -16,6 +16,7 @@ type poCmd struct {
 	Charter poCharterCmd  `cmd:"" name:"charter" help:"PO charter tooling."`
 	State   poStateCmd    `cmd:"" name:"state" help:"Per-PO state in the hosted store."`
 	Startup poStartupKong `cmd:"" name:"startup" help:"Print the PO's startup text: charter, view, persona, open commitments, claims, ledger stats, learnings."`
+	Start   poStartKong   `cmd:"" name:"start" help:"Register (or find) the local PO initiative for an area and launch its session."`
 }
 
 type poCharterCmd struct {
@@ -68,3 +69,15 @@ type poStartupKong struct {
 }
 
 func (c *poStartupKong) Run(ctx *cli.Context) error { return poStartupRun(ctx, c) }
+
+// poStartKong is `ateam po start <area> --charter F [--supersede]`.
+type poStartKong struct {
+	Area      string `arg:"" name:"area" help:"PO area (kebab-case)."`
+	Charter   string `name:"charter" required:"" help:"Charter file path (required)."`
+	Supersede bool   `name:"supersede" help:"Stop a live session on this PO first, then relaunch."`
+
+	// resume is the launch seam; nil means the production resumeKong.
+	resume *resumeKong `kong:"-"`
+}
+
+func (c *poStartKong) Run(ctx *cli.Context) error { return poStartRun(ctx, c) }

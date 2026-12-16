@@ -9,8 +9,17 @@ import (
 	"time"
 )
 
+// poStartupEnv is the environment a real PO session has: role po and a valid
+// Claude session id (startup refuses without them).
+func poStartupEnv(t *testing.T) {
+	t.Helper()
+	t.Setenv("ATEAM_ROLE", "po")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "sess-1")
+}
+
 func poCharterFile(t *testing.T, body string) string {
 	t.Helper()
+	poStartupEnv(t)
 	p := filepath.Join(t.TempDir(), "c.md")
 	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
@@ -200,5 +209,106 @@ func TestPoStartup_CharterRequired(t *testing.T) {
 	err := poStartupRun(ctx, &poStartupKong{Area: "quoting"})
 	if err == nil || !strings.Contains(err.Error(), "--charter") || out.Len() != 0 {
 		t.Fatalf("err %v, out %q", err, out.String())
+	}
+}
+
+func TestPoStartup_WritesSessionMarker(t *testing.T) {
+	m, charter := poStartupFixture(t)
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "sess-abc_123")
+	ctx, _, _ := hostedLedgerCtx(t, m)
+	if err := poStartupRun(ctx, &poStartupKong{Area: "quoting", Charter: charter}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(ctx.Home, "po-sessions", "sess-abc_123"))
+	if err != nil {
+		t.Fatalf("marker not written: %v", err)
+	}
+	if want := "charter: " + charter + "\narea: quoting\n"; string(data) != want {
+		t.Fatalf("marker = %q, want %q", data, want)
+	}
+}
+
+func TestPoStartup_InvalidSessionEnvFailsAndWritesNoMarker(t *testing.T) {
+	for _, sid := range []string{"", "../escape", "has space"} {
+		m, charter := poStartupFixture(t)
+		t.Setenv("CLAUDE_CODE_SESSION_ID", sid)
+		ctx, _, _ := hostedLedgerCtx(t, m)
+		if err := poStartupRun(ctx, &poStartupKong{Area: "quoting", Charter: charter}); err == nil {
+			t.Fatalf("sid %q: want error", sid)
+		}
+		if _, err := os.Stat(filepath.Join(ctx.Home, "po-sessions")); !os.IsNotExist(err) {
+			t.Fatalf("sid %q: po-sessions exists (err=%v)", sid, err)
+		}
+	}
+}
+
+func TestPoStartup_RefusesWithoutRolePo(t *testing.T) {
+	m, charter := poStartupFixture(t)
+	t.Setenv("ATEAM_ROLE", "dri")
+	ctx, out, _ := hostedLedgerCtx(t, m)
+	err := poStartupRun(ctx, &poStartupKong{Area: "quoting", Charter: charter})
+	if err == nil || !strings.Contains(err.Error(), "ATEAM_ROLE") || out.Len() != 0 {
+		t.Fatalf("err=%v out=%d, want ATEAM_ROLE refusal with no stdout", err, out.Len())
+	}
+	if _, serr := os.Stat(filepath.Join(ctx.Home, "po-sessions")); serr == nil {
+		t.Fatal("marker dir written despite refusal")
+	}
+}
+
+func TestPoStartup_FailsLoudWhenFenceNotArmed(t *testing.T) {
+	for name, setup := range map[string]func(t *testing.T, home string){
+		"empty session id": func(t *testing.T, _ string) { t.Setenv("CLAUDE_CODE_SESSION_ID", "") },
+		"marker dir blocked": func(t *testing.T, home string) {
+			if err := os.WriteFile(filepath.Join(home, "po-sessions"), []byte("x"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, charter := poStartupFixture(t)
+			ctx, out, _ := hostedLedgerCtx(t, m)
+			setup(t, ctx.Home)
+			err := poStartupRun(ctx, &poStartupKong{Area: "quoting", Charter: charter})
+			if err == nil || !strings.Contains(err.Error(), "po fence NOT active") || out.Len() != 0 {
+				t.Fatalf("err=%v out=%d, want 'po fence NOT active' and no stdout", err, out.Len())
+			}
+		})
+	}
+}
+
+// A cloud PO (Dispatcher cli_run) has neither ATEAM_ROLE nor a Claude session
+// id: startup prints the full text, exits 0, and arms no fence marker.
+func TestPoStartup_UnsetRolePrintsTextWithoutMarker(t *testing.T) {
+	m, charter := poStartupFixture(t)
+	t.Setenv("ATEAM_ROLE", "")
+	os.Unsetenv("ATEAM_ROLE")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
+	os.Unsetenv("CLAUDE_CODE_SESSION_ID")
+	ctx, out, _ := hostedLedgerCtx(t, m)
+	if err := poStartupRun(ctx, &poStartupKong{Area: "quoting", Charter: charter}); err != nil {
+		t.Fatalf("unset role: %v", err)
+	}
+	for _, want := range []string{"## Charter\nCharter " + charter + " (valid)", "## View", "Quoting is healthy.", "RULE: quoting lesson."} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output missing %q", want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(ctx.Home, "po-sessions")); !os.IsNotExist(err) {
+		t.Fatalf("po-sessions written with role unset (err=%v)", err)
+	}
+}
+
+// With a session id present but the role unset (a stray DRI), still no marker.
+func TestPoStartup_UnsetRoleWithSessionIDWritesNoMarker(t *testing.T) {
+	m, charter := poStartupFixture(t)
+	t.Setenv("ATEAM_ROLE", "")
+	os.Unsetenv("ATEAM_ROLE")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "sess-stray")
+	ctx, _, _ := hostedLedgerCtx(t, m)
+	if err := poStartupRun(ctx, &poStartupKong{Area: "quoting", Charter: charter}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(ctx.Home, "po-sessions")); !os.IsNotExist(err) {
+		t.Fatalf("po-sessions written with role unset (err=%v)", err)
 	}
 }

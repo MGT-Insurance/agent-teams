@@ -96,6 +96,11 @@ func matchInitiativeFromIssues(issues []bd.Issue, event PREvent, headBranch stri
 	var branchMatches []MatchResult
 
 	for _, iss := range issues {
+		// A local PO is never a PR owner: tier 1 falls back to any PR URL in its
+		// Notes or Description, which would capture the event and resume the PO.
+		if _, _, ok := initiative.PO(iss); ok {
+			continue
+		}
 		f := initiative.Of(iss)
 
 		// ── Tier 1: MatchPRField ───────────────────────────────────────────────
