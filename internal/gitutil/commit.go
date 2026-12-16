@@ -1,0 +1,57 @@
+package gitutil
+
+import (
+	"fmt"
+	"strings"
+)
+
+// git runs git and turns a failure into an error carrying the last
+// non-empty stderr line.
+func (r *Runner) git(args ...string) (string, error) {
+	out, errOut, err := r.exec("git", args...)
+	if err != nil {
+		return "", fmt.Errorf("%s", oneLine(string(errOut), err))
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+func oneLine(stderr string, err error) string {
+	lines := strings.Split(strings.TrimSpace(stderr), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if l := strings.TrimSpace(lines[i]); l != "" {
+			return l
+		}
+	}
+	return err.Error()
+}
+
+// CommitPaths commits exactly paths in repoRoot and returns the short SHA of
+// the new HEAD. The commit uses git's pathspec form, so other staged,
+// modified or untracked files are never taken. Hooks and signing are off. If
+// the commit fails the paths are unstaged again (best effort).
+func (r *Runner) CommitPaths(repoRoot, msg string, paths ...string) (string, error) {
+	if len(paths) == 0 {
+		return "", fmt.Errorf("commit: no paths")
+	}
+	if _, err := r.git(append([]string{"-C", repoRoot, "add", "--"}, paths...)...); err != nil {
+		return "", err
+	}
+	commit := append([]string{"-C", repoRoot, "-c", "commit.gpgsign=false", "commit", "--no-verify", "-m", msg, "--"}, paths...)
+	if _, err := r.git(commit...); err != nil {
+		_, _, _ = r.exec("git", append([]string{"-C", repoRoot, "reset", "-q", "--"}, paths...)...)
+		return "", err
+	}
+	return r.git("-C", repoRoot, "rev-parse", "--short", "HEAD")
+}
+
+// CurrentBranch returns the branch HEAD points at (also on an unborn branch);
+// a detached HEAD is an error.
+func (r *Runner) CurrentBranch(repoRoot string) (string, error) {
+	return r.git("-C", repoRoot, "symbolic-ref", "--short", "-q", "HEAD")
+}
+
+// PushHead pushes HEAD to ref on remote without running hooks.
+func (r *Runner) PushHead(repoRoot, remote, ref string) error {
+	_, err := r.git("-C", repoRoot, "push", "--no-verify", remote, "HEAD:"+ref)
+	return err
+}
