@@ -41,6 +41,9 @@ func TestCloudBootParkSnapshotIdlePark(t *testing.T) {
 		case "ps":
 			return "claude --resume sid-1\n", nil
 		case "claude":
+			if len(args) > 0 && args[0] == "agents" {
+				return `[{"sessionId":"sid-1","status":"waiting"}]`, nil
+			}
 			return "9.9.9 (Claude Code)\n", nil
 		}
 		return "", errors.New("unexpected " + name)
@@ -55,6 +58,7 @@ func TestCloudBootParkSnapshotIdlePark(t *testing.T) {
 		"line2 prompt",
 		"lead args: claude --resume sid-1",
 		"claude version: 9.9.9",
+		`claude agents --json: [{"sessionId":"sid-1","status":"waiting"}]`,
 		"last record types: assistant,system,?",
 		"total=3 busy=2",
 	} {
@@ -83,7 +87,7 @@ func TestCloudBootParkSnapshotFailSoft(t *testing.T) {
 	e.leadSeq("sid-1", "idle", "idle", "idle")
 	wantExit(t, e.start(), cloudBootParkExit)
 	log := e.stderr()
-	for _, want := range []string{"park-snapshot reason=idle-park", "read boom", "pane: capture failed", "ps failed", "claude version: failed", "glob boom"} {
+	for _, want := range []string{"park-snapshot reason=idle-park", "read boom", "pane: capture failed", "ps failed", "claude version: failed", "claude agents --json: failed", "glob boom"} {
 		if !strings.Contains(log, want) {
 			t.Errorf("missing %q:\n%s", want, log)
 		}
