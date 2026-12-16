@@ -13,6 +13,7 @@ import (
 
 	"github.com/mgt-insurance/agent-teams/internal/bd"
 	"github.com/mgt-insurance/agent-teams/internal/cli"
+	"github.com/mgt-insurance/agent-teams/internal/initiative"
 	"github.com/mgt-insurance/agent-teams/internal/transport"
 	"github.com/mgt-insurance/agent-teams/internal/workspace"
 )
@@ -176,6 +177,7 @@ func RegisterRelayKong(p *cli.Parser) {
 		isFallbackResponder: isFallbackResponder,
 		knownStewardTopic:   isKnownStewardTopic,
 		cloudOwned:          defaultCloudOwned(workspace.Home()),
+		poMailSend:          defaultPOMailSend,
 	})
 }
 
@@ -195,6 +197,9 @@ type relayKong struct {
 	claimsLocally       claimsLocallyFunc       `kong:"-"`
 	isFallbackResponder isFallbackResponderFunc `kong:"-"`
 	knownStewardTopic   knownStewardTopicFunc   `kong:"-"`
+
+	// poMailSend mails a local PO (relay_po.go). Nil means defaultPOMailSend.
+	poMailSend poMailSendFunc `kong:"-"`
 
 	// cloudOwned skips replies in cloud-owned topics (relay_cloud_owned.go,
 	// which states the removal condition). Nil means "never owned".
@@ -567,6 +572,14 @@ func (c *relayKong) handleReply(ctx *cli.Context, reply transport.Reply) error {
 		reason := fmt.Sprintf("ambiguous: %d open initiatives", len(open))
 		transport.Logf(ctx.Stderr, 2, "ambiguous: %d open initiatives carry label %q — skipping", len(open), label)
 		c.sendUnroutedToSteward(ctx, reply.MessageRef, reply.ThreadRef, reason, reply.Text)
+		return nil
+	}
+
+	// A reply in a local PO's own topic goes straight to that PO, never
+	// through the steward (internal/po/doc.go section 9 item 4).
+	if area, _, ok := initiative.PO(open[0]); ok {
+		transport.Logf(ctx.Stderr, 2, "routed to PO %s (%s)", area, open[0].ID)
+		c.handlePOReply(ctx, reply, area)
 		return nil
 	}
 

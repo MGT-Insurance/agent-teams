@@ -140,3 +140,24 @@ func TestIsFallbackResponder_NeitherPresent(t *testing.T) {
 		t.Error("expected false when neither marker is present")
 	}
 }
+
+func TestClaimsInitiativeLocally_PO(t *testing.T) {
+	home := t.TempDir()
+	po := func(wt string) bd.Issue {
+		return bd.Issue{ID: "po-1", Description: "po-area: pricing\ncharter: /c/pricing.md\nworktree: " + wt + "\n"}
+	}
+	if !claimsInitiativeLocally(po(home)) {
+		t.Error("PO with an existing home dir must be claimed (no repo needed)")
+	}
+	if claimsInitiativeLocally(po(filepath.Join(home, "absent"))) {
+		t.Error("PO whose home is absent on this machine must not be claimed")
+	}
+	if claimsInitiativeLocally(po("")) {
+		t.Error("PO with no worktree must not be claimed")
+	}
+	// Not a PO (no charter): the DRI path still demands repo + git checkout.
+	notPO := bd.Issue{ID: "at-1", Description: "po-area: pricing\nworktree: " + home + "\n"}
+	if claimsInitiativeLocally(notPO) {
+		t.Error("non-PO initiative must still require repo + git checkout")
+	}
+}
