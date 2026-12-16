@@ -58,6 +58,9 @@ type cloudBootCommon struct {
 	// Activity reads the lead's newest transcript record and background-task
 	// output mtime; nil falls back to the real files (see defaultCloudActivity).
 	Activity func(cwd, sid string) cloudActivity `kong:"-"`
+	// Live reads per-poll live-work evidence (busy helpers, recent file
+	// writes); nil falls back to the real files (see defaultCloudLive).
+	Live cloudLiveFunc `kong:"-"`
 
 	Tmux       func(args ...string) error        `kong:"-"`
 	Agents     func() ([]agentSession, error)    `kong:"-"`
@@ -122,6 +125,9 @@ func (c *cloudBootCommon) deps() {
 	c.Stall = stallOrDefault(c.Stall)
 	if c.Activity == nil {
 		c.Activity = defaultCloudActivity
+	}
+	if c.Live == nil {
+		c.Live = defaultCloudLive
 	}
 	if c.Now == nil {
 		c.Now = time.Now
@@ -689,9 +695,30 @@ func (c *cloudBootCommon) pollLoop(ctx *cli.Context, id, sid, cwd string) error 
 			leadStatus = lead.Status
 			leadPID = lead.PID
 		}
+		// Live work: busy helpers or a recent file write keep the run open
+		// whatever the agents listing says. A read error falls back to the
+		// old behavior (no live work seen).
+		now := c.Now()
+		helpersBusy := 0
+		activityAge := "none"
+		liveWork := false
+		if live, err := c.Live(cwd, sid, start); err != nil {
+			fmt.Fprintf(ctx.Stderr, "cloud-boot: live-work read: %v (ignored)\n", err)
+		} else {
+			helpersBusy = live.HelpersBusy
+			if !live.NewestWrite.IsZero() {
+				age := now.Sub(live.NewestWrite)
+				if age < 0 {
+					age = 0
+				}
+				activityAge = age.Round(time.Second).String()
+				liveWork = age <= cloudLiveWindow
+			}
+			liveWork = liveWork || helpersBusy > 0
+		}
 		if lead == nil {
 			idle = 0
-		} else if elapsed >= c.Grace && !othersBusy && (lead.Status == "idle" || lead.Status == "waiting") {
+		} else if elapsed >= c.Grace && !othersBusy && !liveWork && (lead.Status == "idle" || lead.Status == "waiting") {
 			// A waiting lead showing a permission dialog is not idle: hold the
 			// park (bounded) rather than kill the run mid-dialog.
 			if lead.Status == "waiting" && dialog.holds(ctx, c, c.Now()) {
@@ -705,11 +732,10 @@ func (c *cloudBootCommon) pollLoop(ctx *cli.Context, id, sid, cwd string) error 
 		if lead == nil || lead.Status != "waiting" {
 			dialog.reset()
 		}
-		now := c.Now()
 		clock.refresh(now, func() cloudActivity { return c.Activity(cwd, sid) })
-		fmt.Fprintf(ctx.Stderr, "cloud-boot: poll t=%s lead=%s others_busy=%t idle=%d/%d poll_errs=%d/%d silent=%s task_out_age=%s others=[%s]\n",
+		fmt.Fprintf(ctx.Stderr, "cloud-boot: poll t=%s lead=%s others_busy=%t idle=%d/%d poll_errs=%d/%d silent=%s task_out_age=%s helpers_busy=%d recent_activity_age=%s others=[%s]\n",
 			since(), leadStatus, othersBusy, idle, c.IdlePolls, pollErrs, cloudBootMaxPollErrors,
-			clock.silent(now), clock.taskOutAge(now), strings.Join(others, " "))
+			clock.silent(now), clock.taskOutAge(now), helpersBusy, activityAge, strings.Join(others, " "))
 		if lead == nil {
 			if err := c.Tmux("has-session", "-t", cloudBootTmuxName); err != nil {
 				exitLine("lead-missing", fmt.Sprintf("lead=%s tmux_session_gone=true", sid))
