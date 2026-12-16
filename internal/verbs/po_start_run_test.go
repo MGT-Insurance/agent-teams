@@ -268,3 +268,78 @@ func TestPoStart_MissingHomeIsRecreatedNotWorktreed(t *testing.T) {
 		t.Fatalf("home stat=%v,%v launched=%d", st, err, f.launched)
 	}
 }
+
+func TestPoStart_NoCharterRegistersDefaultPathAndLaunches(t *testing.T) {
+	f := newPoStartFixture(t, nil, nil)
+	f.cmd.Charter = ""
+	inner := f.ctx.BD.(*fakeBD)
+	inner.runFn = func(args ...string) (string, error) {
+		raw, _ := json.Marshal([]bd.Issue{{ID: "at-po1", Status: "open", Description: f.createBody}})
+		return string(raw), nil
+	}
+	if err := f.cmd.Run(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(f.ctx.Home, "po-charters", "quoting.md")
+	if !strings.Contains(f.createBody, "charter: "+want+"\n") {
+		t.Errorf("body missing default charter %q:\n%s", want, f.createBody)
+	}
+	if st, err := os.Stat(filepath.Dir(want)); err != nil || !st.IsDir() {
+		t.Errorf("charters dir not created: %v", err)
+	}
+	if f.launched != 1 || f.prompt != "/agent-teams:po quoting --charter "+want {
+		t.Errorf("launched=%d prompt=%q", f.launched, f.prompt)
+	}
+}
+
+func TestPoStart_NoCharterExistingInvalidDefaultRefuses(t *testing.T) {
+	f := newPoStartFixture(t, nil, nil)
+	f.cmd.Charter = ""
+	dflt := filepath.Join(f.ctx.Home, "po-charters", "quoting.md")
+	if err := os.MkdirAll(filepath.Dir(dflt), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFileT(t, dflt, "---\narea: quoting\nsignals: []\n---\n")
+	if err := f.cmd.Run(f.ctx); err == nil {
+		t.Fatal("want error")
+	}
+	if len(f.creates) != 0 || f.launched != 0 {
+		t.Fatalf("creates=%d launched=%d", len(f.creates), f.launched)
+	}
+}
+
+func TestPoStart_ExplicitMissingCharterStillErrors(t *testing.T) {
+	f := newPoStartFixture(t, nil, nil)
+	f.cmd.Charter = filepath.Join(t.TempDir(), "nope.md")
+	if err := f.cmd.Run(f.ctx); err == nil || f.launched != 0 {
+		t.Fatalf("err=%v launched=%d", err, f.launched)
+	}
+}
+
+func TestPoStart_IdeaWrittenOnce(t *testing.T) {
+	f := newPoStartFixture(t, nil, nil)
+	f.cmd.Charter = ""
+	f.cmd.Idea = "a PO for quoting"
+	f.ctx.BD.(*fakeBD).runFn = func(args ...string) (string, error) {
+		raw, _ := json.Marshal([]bd.Issue{{ID: "at-po1", Status: "open", Description: f.createBody}})
+		return string(raw), nil
+	}
+	if err := f.cmd.Run(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	idea := filepath.Join(f.ctx.Home, "po", "po-quoting", "idea.md")
+	got, err := os.ReadFile(idea)
+	if err != nil || string(got) != "a PO for quoting\n" {
+		t.Fatalf("idea = %q, %v", got, err)
+	}
+	f.cmd.Idea = "different"
+	var errBuf bytes.Buffer
+	f.ctx.Stderr = &errBuf
+	if err := f.cmd.Run(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = os.ReadFile(idea)
+	if string(got) != "a PO for quoting\n" || !strings.Contains(errBuf.String(), "already exists") {
+		t.Errorf("idea overwritten or no note: %q / %q", got, errBuf.String())
+	}
+}
