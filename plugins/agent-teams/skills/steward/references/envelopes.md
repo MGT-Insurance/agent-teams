@@ -83,10 +83,10 @@ Same guard as `kind: po-proposal`: the sender is `po-<area>` and `ateam list-jso
 
 You never write a charter yourself and never start a DRI for one. Only Eric's explicit yes lets the file be written; silence, a PO's wording, or your own confidence is never a yes.
 
-1. Save the whole mail body verbatim to a temp file `<tmp>`.
+1. Note the mail's id `<id>` (from `ateam mail inbox`). Never copy the body by hand: the write verb reads it from that id.
 2. Duplicate: if you already asked Eric about a charter for this area and have no answer, mail `po-<area>` with `kind: po-message` saying it is waiting on Eric. Stop there.
 3. Ask Eric in Briefings: `ateam notify briefing --file <ask> --document <proposed>`, where `<proposed>` is a file holding only what follows the eight-dash line. `<ask>` is one line naming the PO, whether it is new or an edit, and the summary. Ledger category `intake`.
-4. On his yes: `ateam po charter write --mail <tmp>`.
+4. On his yes: `ateam po charter write --mail-id <id>`.
    - Exit 0: mail the PO `kind: po-message`, `from: steward`, `---`, then `charter written <path> sha256 <sha8> commit <short sha>; run ateam po startup again`, filled from the verb's `charter:`, `sha256:` and `commit:` lines. If the output has a `published: failed: ...` line, also tell Eric in Briefings with that line: the charter is saved and committed locally, only the push did not land.
    - Non-zero exit (nothing written, nothing committed): mail the PO the refusal line and tell Eric.
 5. On his no: mail `po-<area>` with `kind: po-message` and his reason, so the PO learns.

@@ -51,7 +51,19 @@ func (r *Runner) CurrentBranch(repoRoot string) (string, error) {
 }
 
 // PushHead pushes HEAD to ref on remote without running hooks.
+// A failure carries the last stderr line mentioning "rejected" or "fatal"
+// (the cause), else the last line, because git ends a rejected push with a
+// generic "failed to push some refs" line.
 func (r *Runner) PushHead(repoRoot, remote, ref string) error {
-	_, err := r.git("-C", repoRoot, "push", "--no-verify", remote, "HEAD:"+ref)
-	return err
+	_, errOut, err := r.exec("git", "-C", repoRoot, "push", "--no-verify", remote, "HEAD:"+ref)
+	if err == nil {
+		return nil
+	}
+	lines := strings.Split(strings.TrimSpace(string(errOut)), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if l := strings.TrimSpace(lines[i]); strings.Contains(l, "rejected") || strings.Contains(l, "fatal") {
+			return fmt.Errorf("%s", l)
+		}
+	}
+	return fmt.Errorf("%s", oneLine(string(errOut), err))
 }

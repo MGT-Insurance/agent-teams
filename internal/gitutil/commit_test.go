@@ -2,6 +2,7 @@ package gitutil
 
 import (
 	"errors"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -71,5 +72,29 @@ func TestCurrentBranchAndPushHeadArgv(t *testing.T) {
 	}
 	if got := strings.Join(e.calls[1], " "); got != "git -C /r push --no-verify origin HEAD:refs/heads/main" {
 		t.Errorf("push = %q", got)
+	}
+}
+
+func TestPushHead_NonFastForwardCarriesRejection(t *testing.T) {
+	root := t.TempDir()
+	run := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@e.x"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	remote, a, b := root+"/r.git", root+"/a", root+"/b"
+	run(root, "init", "-q", "--bare", "-b", "main", remote)
+	run(root, "clone", "-q", remote, a)
+	run(a, "commit", "-q", "--allow-empty", "-m", "one")
+	run(a, "push", "-q", "origin", "HEAD:refs/heads/main")
+	run(root, "clone", "-q", remote, b)
+	run(a, "commit", "-q", "--allow-empty", "-m", "two")
+	run(a, "push", "-q", "origin", "HEAD:refs/heads/main")
+	run(b, "commit", "-q", "--allow-empty", "-m", "three")
+	err := New().PushHead(b, "origin", "main")
+	if err == nil || !strings.Contains(err.Error(), "rejected") {
+		t.Fatalf("err = %v, want a line naming the rejection", err)
 	}
 }

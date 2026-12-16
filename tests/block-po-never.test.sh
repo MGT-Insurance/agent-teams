@@ -109,6 +109,15 @@ check "po charter write, env prefix" deny po-sess "$(bash_p 'env A=1 ateam po ch
 check "po charter write, bash -c" deny po-sess "$(bash_p "bash -c 'ateam po charter write --mail x'")"
 check "po charter write, extra spaces" deny po-sess "$(bash_p 'ateam  po   charter  write --mail x')"
 check "po charter write, no args" deny po-sess "$(bash_p 'ateam po charter write')"
+reason_of() { printf '%s' "$1" | jq --arg s po-sess '.session_id=$s' | "$SCRIPT" | jq -r '.hookSpecificOutput.permissionDecisionReason'; }
+case "$(reason_of "$(bash_p 'ateam po charter write --mail-id x')")" in
+  *"steward writes charters, after Eric's yes"*) echo "PASS charter write reason names the steward"; pass=$((pass+1)) ;;
+  *) echo "FAIL charter write reason names the steward"; failn=$((failn+1)) ;;
+esac
+case "$(reason_of "$(bash_p 'git push origin x')")" in
+  *"never merges, approves, pushes"*) echo "PASS other deny keeps the generic reason"; pass=$((pass+1)) ;;
+  *) echo "FAIL other deny keeps the generic reason"; failn=$((failn+1)) ;;
+esac
 check "po charter check" allow po-sess "$(bash_p 'ateam po charter check x')"
 check "po startup" allow po-sess "$(bash_p 'ateam po startup quoting --charter x')"
 check "po state" allow po-sess "$(bash_p 'ateam po state list')"

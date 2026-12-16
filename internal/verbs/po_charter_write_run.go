@@ -15,7 +15,7 @@ import (
 	"github.com/mgt-insurance/agent-teams/internal/workspace"
 )
 
-// poCharterWriteRun implements `ateam po charter write --mail <file>`
+// poCharterWriteRun implements `ateam po charter write (--mail <file> | --mail-id <id>)`
 // (internal/po/doc.go section 9 item 6): the only writer of a local charter.
 // Every check runs before any write; then write, commit only the charter
 // path, publish.
@@ -24,9 +24,9 @@ func poCharterWriteRun(ctx *cli.Context, c *poCharterWriteKong) error {
 	if role := os.Getenv("ATEAM_ROLE"); role == "po" {
 		return cli.Usagef("%s: refused: ATEAM_ROLE is po; only the steward may write a charter", verb)
 	}
-	raw, err := os.ReadFile(c.Mail)
+	raw, sender, err := charterMailSource(ctx, c)
 	if err != nil {
-		return fmt.Errorf("%s: %w", verb, err)
+		return err
 	}
 	mail, err := po.ParseCharterMail(raw)
 	if err != nil {
@@ -59,6 +59,9 @@ func poCharterWriteRun(ctx *cli.Context, c *poCharterWriteKong) error {
 
 	if mail.PO != initiative.POHandlePrefix+area {
 		return cli.Usagef("%s: refused: mail po %q is not %s%s", verb, mail.PO, initiative.POHandlePrefix, area)
+	}
+	if c.MailID != "" && sender != mail.PO {
+		return cli.Usagef("%s: refused: message %s is from %q, not %s", verb, c.MailID, sender, mail.PO)
 	}
 	if mail.Charter != registered {
 		return cli.Usagef("%s: refused: mail charter %q is not the registered charter %q", verb, mail.Charter, registered)
@@ -127,6 +130,43 @@ func poCharterWriteRun(ctx *cli.Context, c *poCharterWriteKong) error {
 	fmt.Fprintf(ctx.Stdout, "commit: %s\n", short)
 	fmt.Fprintln(ctx.Stdout, line)
 	return nil
+}
+
+// charterMailSource returns the mail body and, for --mail-id, the message's
+// recorded sender. Exactly one of --mail and --mail-id is given. --mail-id
+// reads the message bead's body from the workspace itself, so the steward
+// never retypes the charter; the sender is the "from:" note `ateam mail send`
+// records (the same signal the steward's envelope guard trusts).
+func charterMailSource(ctx *cli.Context, c *poCharterWriteKong) ([]byte, string, error) {
+	const verb = "ateam po charter write"
+	switch {
+	case c.Mail != "" && c.MailID != "":
+		return nil, "", cli.Usagef("%s: give exactly one of --mail and --mail-id", verb)
+	case c.Mail == "" && c.MailID == "":
+		return nil, "", cli.Usagef("%s: give --mail <file> or --mail-id <id>", verb)
+	case c.Mail != "":
+		raw, err := os.ReadFile(c.Mail)
+		if err != nil {
+			return nil, "", fmt.Errorf("%s: %w", verb, err)
+		}
+		return raw, "", nil
+	}
+	var found []bd.Issue
+	if err := ctx.BD.RunJSON(&found, "show", c.MailID, "--json"); err != nil {
+		return nil, "", fmt.Errorf("%s: read message %s: %w", verb, c.MailID, err)
+	}
+	if len(found) != 1 || found[0].ID != c.MailID {
+		return nil, "", cli.Usagef("%s: refused: message %s not found", verb, c.MailID)
+	}
+	msg := found[0]
+	if msg.IssueType != "message" {
+		return nil, "", cli.Usagef("%s: refused: %s is not a message", verb, c.MailID)
+	}
+	sender := senderFromNotes(msg.Notes)
+	if sender == "" {
+		sender = msg.CreatedBy
+	}
+	return []byte(msg.Description), sender, nil
 }
 
 func samePath(a, b string) bool {

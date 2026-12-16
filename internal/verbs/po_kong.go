@@ -24,9 +24,10 @@ type poCharterCmd struct {
 	Write poCharterWriteKong `cmd:"" name:"write" help:"Save a po-charter mail's charter file: write, commit only that path in the workspace repo, publish (steward only)."`
 }
 
-// poCharterWriteKong is `ateam po charter write --mail <file>`.
+// poCharterWriteKong is `ateam po charter write (--mail <file> | --mail-id <id>)`.
 type poCharterWriteKong struct {
-	Mail string `name:"mail" required:"" help:"File holding the kind: po-charter mail body."`
+	Mail   string `name:"mail" xor:"src" help:"File holding the kind: po-charter mail body."`
+	MailID string `name:"mail-id" xor:"src" help:"Id of the po-charter message bead; its body is read from the workspace and its sender must be po-<area>."`
 }
 
 func (c *poCharterWriteKong) Run(ctx *cli.Context) error { return poCharterWriteRun(ctx, c) }

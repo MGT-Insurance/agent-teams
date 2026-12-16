@@ -29,7 +29,8 @@ type charterFixture struct {
 	remote   string // bare origin
 	ctx      *cli.Context
 	out, err *bytes.Buffer
-	registry string // the registered charter path
+	registry string              // the registered charter path
+	msgs     map[string]bd.Issue // message beads served for `bd show <id> --json`
 }
 
 const seededStatus = "M  staged.txt\n M tracked.txt\n?? untracked.txt"
@@ -74,6 +75,14 @@ func newCharterFixture(t *testing.T) *charterFixture {
 func (f *charterFixture) useRegistry(charter string) {
 	issue := bd.Issue{ID: "at-po1", Status: "open", Description: "po-area: quoting\ncharter: " + charter + "\n"}
 	fbd := &fakeBD{runJSONFn: func(dst any, args ...string) error {
+		if len(args) > 0 && args[0] == "show" {
+			var found []bd.Issue
+			if m, ok := f.msgs[args[1]]; ok {
+				found = append(found, m)
+			}
+			raw, _ := json.Marshal(found)
+			return json.Unmarshal(raw, dst)
+		}
 		raw, _ := json.Marshal([]bd.Issue{issue})
 		return json.Unmarshal(raw, dst)
 	}}
@@ -322,7 +331,7 @@ func TestCharterWrite_PublishFailureExitsZero(t *testing.T) {
 		t.Fatalf("publish failure must exit 0: %v", err)
 	}
 	lines := strings.Split(strings.TrimRight(f.out.String(), "\n"), "\n")
-	if len(lines) != 5 || !strings.HasPrefix(lines[4], "published: failed: ") || strings.Contains(lines[4], "\n") {
+	if len(lines) != 5 || !strings.HasPrefix(lines[4], "published: failed: ") || !strings.Contains(lines[4], "rejected") {
 		t.Errorf("output = %q", lines)
 	}
 	if f.head() == before {
@@ -330,5 +339,72 @@ func TestCharterWrite_PublishFailureExitsZero(t *testing.T) {
 	}
 	if got := poGitT(t, f.remote, "rev-parse", "refs/heads/main"); got != remoteBefore {
 		t.Error("remote changed despite failed push")
+	}
+}
+
+// addMsg stores the mail at path as a message bead and returns its id.
+func (f *charterFixture) addMsg(mailPath, notes, typ string) string {
+	body, err := os.ReadFile(mailPath)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	if f.msgs == nil {
+		f.msgs = map[string]bd.Issue{}
+	}
+	id := "at-wisp-m" + strings.Repeat("x", len(f.msgs)+1)
+	f.msgs[id] = bd.Issue{ID: id, IssueType: typ, Notes: notes, Description: string(body)}
+	return id
+}
+
+func TestCharterWrite_MailIDWritesTheBeadBody(t *testing.T) {
+	f := newCharterFixture(t)
+	id := f.addMsg(f.mail(mailOpts{}), "from: po-quoting", "message")
+	if err := (&poCharterWriteKong{MailID: id}).Run(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(f.registry); string(b) != sampleCharterBytes(t) {
+		t.Error("charter bytes differ from the bead body")
+	}
+	if got := poGitT(t, f.ws, "show", "--name-only", "--format=", "HEAD"); got != "po-charters/quoting.md" {
+		t.Errorf("commit files = %q", got)
+	}
+}
+
+func TestCharterWrite_MailIDRefusals(t *testing.T) {
+	cases := []struct {
+		name string
+		kong func(f *charterFixture) *poCharterWriteKong
+		want string
+	}{
+		{"both", func(f *charterFixture) *poCharterWriteKong {
+			return &poCharterWriteKong{Mail: "x", MailID: "y"}
+		}, "exactly one"},
+		{"neither", func(f *charterFixture) *poCharterWriteKong { return &poCharterWriteKong{} }, "--mail <file> or --mail-id"},
+		{"unknown id", func(f *charterFixture) *poCharterWriteKong { return &poCharterWriteKong{MailID: "at-nope"} }, "not found"},
+		{"wrong sender", func(f *charterFixture) *poCharterWriteKong {
+			return &poCharterWriteKong{MailID: f.addMsg(f.mail(mailOpts{}), "from: eric", "message")}
+		}, `is from "eric", not po-quoting`},
+		{"no sender", func(f *charterFixture) *poCharterWriteKong {
+			return &poCharterWriteKong{MailID: f.addMsg(f.mail(mailOpts{}), "", "message")}
+		}, "is from"},
+		{"other area sender", func(f *charterFixture) *poCharterWriteKong {
+			return &poCharterWriteKong{MailID: f.addMsg(f.mail(mailOpts{}), "from: po-other", "message")}
+		}, `is from "po-other"`},
+		{"not a message", func(f *charterFixture) *poCharterWriteKong {
+			return &poCharterWriteKong{MailID: f.addMsg(f.mail(mailOpts{}), "from: po-quoting", "task")}
+		}, "is not a message"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newCharterFixture(t)
+			head := f.head()
+			err := tc.kong(f).Run(f.ctx)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want %q", err, tc.want)
+			}
+			if _, serr := os.Stat(f.registry); serr == nil || f.head() != head {
+				t.Error("something was written or committed")
+			}
+		})
 	}
 }

@@ -206,9 +206,12 @@
 //  6. Verb. ateam po start <area> [--charter <path>] [--idea <text>]
 //     [--supersede]. Find or register by area, then launch through
 //     resumeKong. --idea writes <home>/idea.md (initiative.POIdeaFile) only
-//     when the file is absent. New verb ateam po charter write --mail <file>:
-//     the only writer of a local charter, run by the steward; it refuses when
-//     ATEAM_ROLE=po.
+//     when the file is absent. New verb ateam po charter write
+//     (--mail-id <id> | --mail <file>), exactly one: the only writer of a
+//     local charter, run by the steward; it refuses when ATEAM_ROLE=po.
+//     --mail-id reads the message bead's body from the workspace (no retyped
+//     copy) and refuses unless the message's recorded sender is the mail's po.
+//     --mail is the same parse from a file, for tests and manual use.
 //
 //     CHARTER STORAGE (ruled 2026-12-16, Eric: "I would want charters to be
 //     saved in a repo"; "Not DB, repo"). A local charter is a PLAIN FILE
