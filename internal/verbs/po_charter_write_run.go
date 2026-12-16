@@ -196,7 +196,7 @@ func syncMainFromOrigin(ctx *cli.Context, g *gitutil.Runner, home string) error 
 	}
 	short, err := g.FastForward(home, "origin/main")
 	if err != nil {
-		return fmt.Errorf(diverged)
+		return fmt.Errorf("refused: could not fast-forward main from origin/main: %v", err)
 	}
 	fmt.Fprintf(ctx.Stderr, "synced: origin/main %s\n", short)
 	return nil

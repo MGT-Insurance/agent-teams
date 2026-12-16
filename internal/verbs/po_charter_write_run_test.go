@@ -496,3 +496,21 @@ func TestCharterWrite_EditUnchangedRefuses(t *testing.T) {
 		t.Error("committed on a no-change edit")
 	}
 }
+
+func TestCharterWrite_FastForwardFailureRefusesDistinctly(t *testing.T) {
+	f := newCharterFixture(t)
+	other := filepath.Join(t.TempDir(), "other")
+	poGitT(t, filepath.Dir(other), "clone", "-q", f.remote, other)
+	writeFileT(t, filepath.Join(other, "tracked.txt"), "from origin\n")
+	poGitT(t, other, "commit", "-q", "-am", "advance")
+	poGitT(t, other, "push", "-q", "origin", "HEAD:refs/heads/main")
+	head := f.head()
+	// tracked.txt is dirty locally (fixture) and origin changed it too.
+	err := f.run(f.mail(mailOpts{}))
+	if err == nil || !strings.Contains(err.Error(), "refused: could not fast-forward main from origin/main: ") || strings.Contains(err.Error(), "diverged") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, serr := os.Stat(f.registry); serr == nil || f.head() != head {
+		t.Error("something was written or committed")
+	}
+}
