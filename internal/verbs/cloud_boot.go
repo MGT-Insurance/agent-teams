@@ -613,6 +613,8 @@ func (c *cloudBootCommon) pollLoop(ctx *cli.Context, id, sid, cwd string) error 
 	// clock reads transcripts and task output, so it does not depend on the
 	// agents listing and runs on every poll path.
 	var leadPID *int
+	firstSnapDone := false
+	var dialog dialogHold
 	stallPark := func(leadStatus string) error {
 		now := c.Now()
 		clock.refresh(now, func() cloudActivity { return c.Activity(cwd, sid) })
@@ -690,9 +692,18 @@ func (c *cloudBootCommon) pollLoop(ctx *cli.Context, id, sid, cwd string) error 
 		if lead == nil {
 			idle = 0
 		} else if elapsed >= c.Grace && !othersBusy && (lead.Status == "idle" || lead.Status == "waiting") {
-			idle++
+			// A waiting lead showing a permission dialog is not idle: hold the
+			// park (bounded) rather than kill the run mid-dialog.
+			if lead.Status == "waiting" && dialog.holds(ctx, c, c.Now()) {
+				idle = 0
+			} else {
+				idle++
+			}
 		} else {
 			idle = 0
+		}
+		if lead == nil || lead.Status != "waiting" {
+			dialog.reset()
 		}
 		now := c.Now()
 		clock.refresh(now, func() cloudActivity { return c.Activity(cwd, sid) })
@@ -708,6 +719,12 @@ func (c *cloudBootCommon) pollLoop(ctx *cli.Context, id, sid, cwd string) error 
 				return err
 			}
 			continue
+		}
+		if !firstSnapDone && lead.Status != "busy" && lead.Status != "shell" {
+			// One early look at the first non-busy poll, so a later park or
+			// kill can be compared with what the session showed here.
+			firstSnapDone = true
+			c.logParkSnapshot(ctx, "first-non-busy", leadStatus, leadPID, sid, cwd)
 		}
 		if idle >= c.IdlePolls {
 			c.logParkSnapshot(ctx, "idle-park", leadStatus, leadPID, sid, cwd)

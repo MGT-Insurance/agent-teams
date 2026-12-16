@@ -22,6 +22,8 @@ const (
 	cloudBootSnapPaneBytes = 4096
 	// cloudBootSnapSessionBytes bounds the raw session file.
 	cloudBootSnapSessionBytes = 2048
+	// cloudBootSnapAgentsBytes bounds the raw `claude agents --json` capture.
+	cloudBootSnapAgentsBytes = 4096
 	// cloudBootSnapRecordTypes is how many trailing transcript record types are listed.
 	cloudBootSnapRecordTypes = 3
 	// cloudBootSnapBusyWindow is how recently a subagent transcript must have
@@ -118,6 +120,13 @@ func (c *cloudBootCommon) logParkSnapshot(ctx *cli.Context, reason, leadStatus s
 	} else {
 		pane := snapTail(lastLines(strings.TrimSpace(out), cloudBootSnapPaneLines), cloudBootSnapPaneBytes)
 		fmt.Fprintf(&b, "pane (last %d lines):\n%s\n", cloudBootSnapPaneLines, pane)
+	}
+
+	// Raw agents listing, to compare with the session file's status.
+	if out, err := run(bctx, "claude", "agents", "--json"); err != nil {
+		fmt.Fprintf(&b, "claude agents --json: failed: %v\n", err)
+	} else {
+		fmt.Fprintf(&b, "claude agents --json: %s\n", snapTail(strings.TrimSpace(out), cloudBootSnapAgentsBytes))
 	}
 
 	// Lead process args.
