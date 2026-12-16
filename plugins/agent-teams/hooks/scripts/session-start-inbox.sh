@@ -6,6 +6,8 @@
 # is signaled as additionalContext at session open. The session-to-initiative
 # tie lives in session-start-tie.sh (async), so nothing here waits on it.
 # Does NOT consume (drain) mail — the model runs `ateam mail inbox` to do that.
+# When the scan carries a `clock:` line, it goes into the same additionalContext
+# after the unread sentence, or alone when nothing is unread.
 # Silent no-op when cwd is not a registered initiative.
 set -euo pipefail
 
@@ -96,9 +98,18 @@ fi
 
 # ── Signal: unread mail, from the combined scan; emit additionalContext ──────
 unread=$(printf '%s\n' "$scan_out" | sed -n 's/^unread: //p')
+# The clock line, verbatim, for the model; empty when the scan has none.
+clock_line=$(printf '%s\n' "$scan_out" | sed -n '/^clock: /{p;q;}')
+signal=""
 if [ -n "$unread" ] && [ "$unread" -gt 0 ]; then
   signal="You have $unread unread message(s) — run \`ateam mail inbox\` to read them."
   HOOK_EXIT_REASON="mail-signaled"
+fi
+# Append the clock line (own line), or emit it alone when there is no mail.
+if [ -n "$clock_line" ]; then
+  signal="${signal:+$signal$'\n'}$clock_line"
+fi
+if [ -n "$signal" ]; then
   jq -n --arg ctx "$signal" '{"additionalContext": $ctx}'
 fi
 

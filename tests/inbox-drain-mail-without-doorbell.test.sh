@@ -73,5 +73,23 @@ run_case 'id: at-1\nunread: 0\n' "" 0
 if printf '%s\n' "$NEW_LOG" | grep -q 'mail-without-doorbell'; then fail "D: logged with no unread mail"
 else pass "D: no unread mail -> no line"; fi
 
+# Clock line delivery: the scan's clock line reaches additionalContext.
+CLOCK='clock: now=2026-12-10T19:42Z session_elapsed=3h10m last_progress=14m progress_alert_after=4h stuck_after=2h'
+ctx() { printf '%s' "$HOOK_OUT" | jq -r '.additionalContext // "NONE"'; }
+
+run_case "id: at-1\nunread: 0\n$CLOCK\n" "" 0
+[ "$(ctx)" = "$CLOCK" ] && pass "E: zero unread + clock -> clock line alone" || fail "E: got: $HOOK_OUT"
+
+run_case "id: at-1\nunread: 1\n$CLOCK\n" "" 0
+want=$'You have 1 unread message(s) — run `ateam mail inbox` to read them.\n'"$CLOCK"
+[ "$(ctx)" = "$want" ] && pass "F: unread + clock -> sentence, newline, clock" || fail "F: got: $HOOK_OUT"
+
+run_case "id: at-1\nunread: 1\n" "" 0
+want=$'You have 1 unread message(s) — run `ateam mail inbox` to read them.'
+[ "$(ctx)" = "$want" ] && pass "G: no clock line -> unchanged sentence" || fail "G: got: $HOOK_OUT"
+
+run_case "id: at-1\nunread: 0\n" "" 0
+[ -z "$HOOK_OUT" ] && pass "H: no clock, zero unread -> silent" || fail "H: got: $HOOK_OUT"
+
 echo "passed=$PASS failed=$FAIL"
 [ "$FAIL" -eq 0 ]

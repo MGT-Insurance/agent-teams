@@ -35,7 +35,7 @@ func TestHookScanCache_DisabledRepoWritesUntrusted(t *testing.T) {
 	}
 	mail := bd.Issue{ID: "at-m1", IssueType: "message", Assignee: "at-111", Status: "open"}
 	stdout, _, calls = cacheScan(t, home, []bd.Issue{init, mail}, cachePath1, "--session-id", "s1")
-	if calls != 1 || stdout != "id: at-111\nunread: 1\n" {
+	if calls != 1 || withoutClockLine(stdout) != "id: at-111\nunread: 1\n" {
 		t.Fatalf("after re-enable: calls=%d stdout=%q, want full scan finding mail", calls, stdout)
 	}
 }

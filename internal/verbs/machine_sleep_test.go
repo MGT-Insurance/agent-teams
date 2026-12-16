@@ -3,6 +3,8 @@ package verbs
 import (
 	"errors"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -28,7 +30,31 @@ import (
 func TestMain(m *testing.M) {
 	testenv.UnsetDispatcherEnv()
 	machineSleepLog = func() (string, error) { return "", nil }
-	os.Exit(m.Run())
+	cleanup := ensureStubClaudeOnPath()
+	code := m.Run()
+	cleanup()
+	os.Exit(code)
+}
+
+// ensureStubClaudeOnPath puts a no-op "claude" executable on PATH when none is
+// installed, so the reap and preflight dependency guard
+// (exec.LookPath("claude")) passes on a clean CI runner. A real claude on PATH
+// is left alone. Returns a cleanup func that removes the stub directory.
+func ensureStubClaudeOnPath() func() {
+	if _, err := exec.LookPath("claude"); err == nil {
+		return func() {}
+	}
+	dir, err := os.MkdirTemp("", "ateam-stub-claude-")
+	if err != nil {
+		return func() {}
+	}
+	stub := filepath.Join(dir, "claude")
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		os.RemoveAll(dir)
+		return func() {}
+	}
+	os.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return func() { os.RemoveAll(dir) }
 }
 
 // canned pmset -g log excerpts, shaped exactly like real samples from this

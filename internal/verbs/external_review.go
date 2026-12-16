@@ -108,8 +108,8 @@ const externalReviewLabel = "external-review"
 //     `ateam handoff`; only `ateam clear-gate` (existing verb) removes
 //     them, and per §9's H -> U transition, `ateam clear-gate` on a
 //     handed-off initiative MUST also remove externalReviewLabel — that is
-//     the DRI's resume/close-out path (dri/references/wind-down.md:13 runs
-//     it before `ateam close` on merge).
+//     the DRI's resume/close-out path (item 9 of the checklist in
+//     dri/references/wind-down.md runs it before `ateam close` on merge).
 //   - writes no note, sends no notification, opens no topic.
 //   - if the initiative does not carry "gate:review", the label is still
 //     written and a WARNING goes to ctx.Stderr saying the reported status

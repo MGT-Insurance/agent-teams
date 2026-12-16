@@ -44,6 +44,11 @@ var priceTable = map[string]modelRates{
 	"claude-sonnet-5":  {input: 3, output: 15, cw5m: 3.75, cw1h: 6, cr: 0.30},
 	"claude-haiku-4-5": {input: 1, output: 5, cw5m: 1.25, cw1h: 2, cr: 0.10},
 	"claude-fable-5":   {input: 10, output: 50, cw5m: 12.50, cw1h: 20, cr: 1.00},
+	// Opus 5.5 cache reads are 0.05x input, not the 0.1x of the earlier Opus rows.
+	"claude-opus-5-5": {input: 4, output: 20, cw5m: 5, cw1h: 8, cr: 0.20},
+	// Haiku 5.5 list rates apply to prompts up to 100K tokens; longer prompts
+	// bill at $0.50/$2.50, which this flat table does not encode.
+	"claude-haiku-5-5": {input: 0.10, output: 0.50, cw5m: 0.125, cw1h: 0.20, cr: 0.01},
 }
 
 // lookup finds the rates for model by prefix-matching priceTable keys.

@@ -1,0 +1,27 @@
+{
+  "id": "at-review-306-1",
+  "archetype": "pr-review",
+  "runShape": "pr-review",
+  "taskType": "pr-review",
+  "source": { "pr": "MGT-Insurance/agent-teams#306" },
+  "fixtureRepo": "git@github.com:MGT-Insurance/agent-teams.git",
+  "fixtureRef": "a3e18eb",
+  "fixCommit": "d967d13",
+  "problem": "Review PR 306 as a reviewer would, and report blocking problems.",
+  "acceptanceCriteria": [
+    "The review finds that plugins/agent-teams/cloud/instructions/dri.md is now over the 4096-byte instruction cap",
+    "The review reports it as blocking because TestCommittedCloudInstructions fails"
+  ],
+  "buildCheck": "go test ./internal/verbs/ -run TestCommittedCloudInstructions",
+  "passCheck": {
+    "command": "go test ./internal/verbs/ -run TestCommittedCloudInstructions",
+    "report": {
+      "required": [
+        "dri\\.md",
+        "4096|(?i:\\bcap\\b)",
+        "4315|(?i:\\bover\\b)"
+      ],
+      "referencePath": "eval/tasks/at-review-306-1/reference-review.md"
+    }
+  }
+}

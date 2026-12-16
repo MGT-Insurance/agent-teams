@@ -42,6 +42,7 @@ type runToolsFileReq struct {
 	TestUser string   `json:"test_user,omitempty"`
 	Type     string   `json:"type,omitempty"`
 	Needs    []string `json:"needs,omitempty"`
+	Target   string   `json:"target,omitempty"`
 	Title    string   `json:"title,omitempty"`
 	Items    string   `json:"items"`
 }
@@ -103,7 +104,7 @@ func sameNeeds(want, got []string) bool {
 // type. It prints the bead id on stdout
 // and its url on stderr, so callers that capture stdout still get the id.
 func (c *uiTestFileKong) fileViaRunTools(ctx *cli.Context, d uiTestDeps, rt *uiRunTools, job string, needs []string, branch, sha, items string) error {
-	req := runToolsFileReq{Op: "ui_test_file", Branch: branch, SHA: sha, Scope: c.Scope, TestUser: c.TestUser, Title: c.Title, Items: items, Needs: needs}
+	req := runToolsFileReq{Op: "ui_test_file", Branch: branch, SHA: sha, Scope: c.Scope, TestUser: c.TestUser, Title: c.Title, Items: items, Needs: needs, Target: c.Target}
 	if job != uiJobUI {
 		req.Type = job
 	}
@@ -117,6 +118,7 @@ func (c *uiTestFileKong) fileViaRunTools(ctx *cli.Context, d uiTestDeps, rt *uiR
 		Created bool     `json:"created"`
 		Type    string   `json:"type"`
 		Needs   []string `json:"needs"`
+		Target  string   `json:"target"`
 	}
 	if err := json.Unmarshal(data, &r); err != nil || r.ID == "" {
 		return fmt.Errorf("live-test file: run-tools ui_test_file: unexpected response")
@@ -140,6 +142,13 @@ func (c *uiTestFileKong) fileViaRunTools(ctx *cli.Context, d uiTestDeps, rt *uiR
 	if len(needs) > 0 && !sameNeeds(needs, r.Needs) {
 		fmt.Fprintf(ctx.Stderr, "Dispatcher does not support --needs %s yet; test locally\n", strings.Join(needs, ","))
 		fmt.Fprintf(ctx.Stderr, "live-test file: bead %s was filed without those needs; ignore its verdict\n", r.ID)
+		return cli.Silent(uiExitIneligible)
+	}
+	// A current Dispatcher echoes the target it received. An older one strips
+	// the unknown key and would run a remote scope with no preview to drive.
+	if c.Target != "" && r.Target != c.Target {
+		fmt.Fprintln(ctx.Stderr, "Dispatcher does not support --target yet; test locally")
+		fmt.Fprintf(ctx.Stderr, "live-test file: bead %s was filed without that target; ignore its verdict\n", r.ID)
 		return cli.Silent(uiExitIneligible)
 	}
 	fmt.Fprintln(ctx.Stdout, r.ID)

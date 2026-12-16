@@ -42,7 +42,7 @@ const (
 	reviewerF7RejectedCaller           = "A retained default/public caller that the target rejects is a confirmed correctness finding labeled at least medium, unless removal or deprecation is explicit and verified across the retained public surfaces."
 	reviewerF7AntiRationalization      = "A caller still present in a package manifest, command registry, retained documentation, or equivalent public surface is not removed/deprecated for F7. Intentional fail-closed rejection, PR disclosure, or tests that encode/assert the mismatch do not waive the correctness finding. The exception requires actual caller removal or an explicit deprecation/migration whose retained public surfaces no longer advertise an invocation the target rejects."
 	reviewerF7Probe                    = "When execution adds evidence safely, use a bounded early-fail probe or a fake-child/spawn-capture boundary. Do not start or require a long-running server."
-	reviewerF7ReviewPRModes            = "Apply F7 in normal review and when re-verifying a carried F7 finding."
+	reviewerF7Pointer                  = "the F7 rule in your own instructions"
 )
 
 var reviewerF7TraceLabels = []string{
@@ -508,32 +508,29 @@ func TestReviewerF7ExecutableCallerMutationGuards(t *testing.T) {
 		})
 	}
 
+	if err := reviewerF7SharedContractError(sharedPath, shared+"\n"+shared); err == nil {
+		t.Fatal("F7 shared contract accepted the rule stated twice")
+	}
+
 	reviewPRPath := "plugins/agent-teams/skills/review-pr/references/reviewer-prompt.md"
 	reviewPR := readReviewerRefinementFile(t, root, reviewPRPath)
 	if err := reviewerF7ReviewPRContractError(reviewPRPath, reviewPR); err != nil {
 		t.Fatalf("control F7 review-pr contract rejected: %v", err)
 	}
-	for _, label := range reviewerF7TraceLabels {
-		for _, occurrence := range []int{1, 2} {
-			t.Run(fmt.Sprintf("review-pr trace schema omits %s in occurrence %d", label, occurrence), func(t *testing.T) {
-				mutatedRecord := strings.Replace(reviewerF7TraceRecord, label, "omitted-"+label, 1)
-				mutated := replaceNth(reviewPR, reviewerF7TraceRecord, mutatedRecord, occurrence)
-				if err := reviewerF7ReviewPRContractError(reviewPRPath, mutated); err == nil {
-					t.Fatalf("F7 review-pr contract accepted trace schema without %q in occurrence %d", label, occurrence)
-				}
-			})
-		}
-	}
-	for _, clause := range []string{reviewerF7EmptyArgv, reviewerF7RequiredEnvState, reviewerF7CallerTraceReconcile, reviewerF7RejectedFindingReconcile, reviewerF7CompletenessLine} {
-		if err := reviewerF7ReviewPRContractError(reviewPRPath, strings.Replace(reviewPR, clause, "", 1)); err == nil {
-			t.Fatalf("F7 review-pr contract accepted a normal-review deletion of %q", clause)
-		}
-		if err := reviewerF7ReviewPRContractError(reviewPRPath, replaceNth(reviewPR, clause, "", 2)); err == nil {
-			t.Fatalf("F7 review-pr contract accepted a re-review deletion of %q", clause)
-		}
-	}
-	if err := reviewerF7ReviewPRContractError(reviewPRPath, strings.Replace(reviewPR, reviewerF7AntiRationalization, "", 1)); err == nil {
-		t.Fatal("F7 review-pr contract accepted an anti-rationalization deletion in normal or re-review")
+	for _, tt := range []struct {
+		name string
+		body string
+	}{
+		{"normal-review pointer removed", strings.Replace(reviewPR, reviewerF7Pointer, "the reviewer rules", 1)},
+		{"re-review pointer removed", replaceNth(reviewPR, reviewerF7Pointer, "the reviewer rules", 2)},
+		{"trace record restated", reviewPR + "\n" + reviewerF7TraceRecord},
+		{"anti-rationalization restated", reviewPR + "\n" + reviewerF7AntiRationalization},
+	} {
+		t.Run("review-pr "+tt.name, func(t *testing.T) {
+			if err := reviewerF7ReviewPRContractError(reviewPRPath, tt.body); err == nil {
+				t.Fatal("F7 review-pr pointer contract mutation was accepted")
+			}
+		})
 	}
 }
 
@@ -578,6 +575,12 @@ func reviewerF7SharedContractError(path, body string) error {
 			return fmt.Errorf("%s is missing F7 executable-caller contract: %q", path, clause)
 		}
 	}
+	normalized := strings.Join(strings.Fields(body), " ")
+	for _, clause := range []string{reviewerF7TraceRecord, reviewerF7AntiRationalization} {
+		if strings.Count(normalized, strings.Join(strings.Fields(clause), " ")) != 1 {
+			return fmt.Errorf("%s must state the F7 rule exactly once: %q", path, clause)
+		}
+	}
 	return nil
 }
 
@@ -597,23 +600,18 @@ func replaceNth(body, old, replacement string, occurrence int) string {
 	return body
 }
 
+// reviewerF7ReviewPRContractError requires reviewer-prompt.md to point at the F7
+// rule in the reviewer's own instructions in both modes, and to omit the rule
+// text itself, so the rule has one owner (shared-core.md).
 func reviewerF7ReviewPRContractError(path, body string) error {
-	if err := reviewerF7SharedContractError(path, body); err != nil {
-		return err
-	}
-	if strings.Count(strings.Join(strings.Fields(body), " "), strings.Join(strings.Fields(reviewerF7TraceRecord), " ")) != 2 {
-		return fmt.Errorf("%s must require the explicit F7 trace record in both normal review and re-review", path)
-	}
-	for _, clause := range []string{reviewerF7EmptyArgv, reviewerF7RequiredEnvState, reviewerF7CallerTraceReconcile, reviewerF7RejectedFindingReconcile, reviewerF7CompletenessLine} {
-		if strings.Count(strings.Join(strings.Fields(body), " "), strings.Join(strings.Fields(clause), " ")) != 2 {
-			return fmt.Errorf("%s must require %q in both normal review and re-review", path, clause)
+	normalized := strings.Join(strings.Fields(body), " ")
+	for _, rule := range []string{reviewerF7Trigger, reviewerF7Trace, reviewerF7TraceRecord, reviewerF7AntiRationalization, reviewerF7CompletenessLine} {
+		if strings.Contains(normalized, strings.Join(strings.Fields(rule), " ")) {
+			return fmt.Errorf("%s restates the F7 rule instead of pointing to it: %q", path, rule)
 		}
 	}
-	if strings.Count(strings.Join(strings.Fields(body), " "), strings.Join(strings.Fields(reviewerF7AntiRationalization), " ")) != 2 {
-		return fmt.Errorf("%s must require F7 anti-rationalization in both normal review and re-review", path)
-	}
-	if !strings.Contains(strings.Join(strings.Fields(body), " "), strings.Join(strings.Fields(reviewerF7ReviewPRModes), " ")) {
-		return fmt.Errorf("%s is missing F7 normal-review and re-review contract: %q", path, reviewerF7ReviewPRModes)
+	if strings.Count(normalized, reviewerF7Pointer) != 2 {
+		return fmt.Errorf("%s must point to %q in both normal review and re-review", path, reviewerF7Pointer)
 	}
 	return nil
 }

@@ -101,6 +101,48 @@ else
   fail "case5: unexpected ateam calls: $(cat "$CALL_LOG") (is the steward marker name right?)"
 fi
 
+# ── Cases 6-9: the clock line reaches additionalContext ─────────────────────
+CLOCK='clock: now=2026-12-10T19:42Z session_elapsed=3h10m last_progress=14m progress_alert_after=4h stuck_after=2h'
+
+# Case 6: zero unread plus a clock line -> the clock line alone.
+SCAN_OUTPUT=$'id: at-x\nunread: 0\n'"$CLOCK"$'\n' run_hook "$T/wt"
+if [ "$rc" -eq 0 ] && [ "$(printf '%s' "$out" | jq -r '.additionalContext')" = "$CLOCK" ]; then
+  pass "case6: zero unread emits the clock line alone"
+else
+  fail "case6: rc=$rc out=$out"
+fi
+
+# Case 7: unread plus a clock line -> unread sentence, newline, clock line.
+SCAN_OUTPUT=$'id: at-x\nunread: 2\n'"$CLOCK"$'\n' run_hook "$T/wt"
+want=$'You have 2 unread message(s) — run `ateam mail inbox` to read them.\n'"$CLOCK"
+if [ "$(printf '%s' "$out" | jq -r '.additionalContext')" = "$want" ] && grep -q 'mail-signaled' "$HOOKS_LOG"; then
+  pass "case7: unread sentence, newline, clock line; reason mail-signaled"
+else
+  fail "case7: out=$out"
+fi
+if [ "$(wc -l < "$CALL_LOG" | tr -d ' ')" = "1" ]; then
+  pass "case7: still exactly one ateam call"
+else
+  fail "case7: calls: $(cat "$CALL_LOG")"
+fi
+
+# Case 8: no clock line (older binary) -> exactly the old sentence.
+SCAN_OUTPUT=$'id: at-x\nunread: 2\n' run_hook "$T/wt"
+want=$'You have 2 unread message(s) — run `ateam mail inbox` to read them.'
+if [ "$(printf '%s' "$out" | jq -r '.additionalContext')" = "$want" ]; then
+  pass "case8: no clock line leaves the unread sentence unchanged"
+else
+  fail "case8: out=$out"
+fi
+
+# Case 9: steward form (--id=steward) carries the clock line too.
+SCAN_OUTPUT=$'id: steward\nunread: 0\n'"$CLOCK"$'\n' run_hook "$T/ws/steward/session"
+if [ "$(printf '%s' "$out" | jq -r '.additionalContext')" = "$CLOCK" ] && grep -qx 'hook-scan --id=steward' "$CALL_LOG"; then
+  pass "case9: steward form emits the clock line"
+else
+  fail "case9: out=$out calls=$(cat "$CALL_LOG")"
+fi
+
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ] || exit 1

@@ -143,6 +143,8 @@ func newCBEnv(t *testing.T) *cbEnv {
 		Diag: func(_ context.Context, name string, args ...string) (string, error) {
 			return "", errors.New("diag disabled in test")
 		},
+		// Hermetic by default: no live-work evidence.
+		Live: func(string, string, time.Time) (cloudLive, error) { return cloudLive{}, nil },
 		Agents: func() ([]agentSession, error) {
 			i := e.pollN
 			if i >= len(e.polls) {

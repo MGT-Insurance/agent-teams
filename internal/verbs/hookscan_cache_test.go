@@ -94,7 +94,7 @@ var (
 func TestHookScanCache_FullPathWritesTrustedEntry(t *testing.T) {
 	home := t.TempDir()
 	stdout, _, calls := cacheScan(t, home, []bd.Issue{cacheInit}, cachePath1, "--session-id", "s1")
-	if calls != 1 || stdout != "id: at-111\nunread: 0\n" {
+	if calls != 1 || withoutClockLine(stdout) != "id: at-111\nunread: 0\n" {
 		t.Fatalf("calls=%d stdout=%q", calls, stdout)
 	}
 	e, ok := getCache(t, home, "s1")
@@ -107,7 +107,7 @@ func TestHookScanCache_QuietPromptZeroBDCalls(t *testing.T) {
 	home := t.TempDir()
 	putCache(t, home, "s1", cacheFile{ID: "at-111", CheckedAt: time.Now().Add(-time.Minute), Trusted: true})
 	stdout, _, calls := cacheScan(t, home, nil, cachePath1, "--session-id", "s1")
-	if calls != 0 || stdout != "id: at-111\nunread: 0\n" {
+	if calls != 0 || withoutClockLine(stdout) != "id: at-111\nunread: 0\n" {
 		t.Fatalf("calls=%d stdout=%q", calls, stdout)
 	}
 }
@@ -156,7 +156,7 @@ func TestHookScanCache_FullPathCases(t *testing.T) {
 			if calls != 1 {
 				t.Fatalf("bd calls = %d, want 1", calls)
 			}
-			if stdout != "id: at-111\nunread: 1\n" {
+			if withoutClockLine(stdout) != "id: at-111\nunread: 1\n" {
 				t.Errorf("stdout = %q", stdout)
 			}
 			if tc.reason == "" && stderr != "" {
@@ -246,14 +246,14 @@ func TestHookScanCache_DisabledRepoStaysSilentOnRescan(t *testing.T) {
 func TestHookScanCache_StewardFormKeyedByID(t *testing.T) {
 	home := t.TempDir()
 	stdout, _, calls := cacheScan(t, home, nil, "--id=notsteward")
-	if calls != 1 || stdout != "id: notsteward\nunread: 0\n" {
+	if calls != 1 || withoutClockLine(stdout) != "id: notsteward\nunread: 0\n" {
 		t.Fatalf("full: calls=%d stdout=%q", calls, stdout)
 	}
 	if _, ok := getCache(t, home, "notsteward"); !ok {
 		t.Fatal("no cache written for --id form")
 	}
 	stdout, _, calls = cacheScan(t, home, nil, "--id=notsteward")
-	if calls != 0 || stdout != "id: notsteward\nunread: 0\n" {
+	if calls != 0 || withoutClockLine(stdout) != "id: notsteward\nunread: 0\n" {
 		t.Fatalf("fast: calls=%d stdout=%q", calls, stdout)
 	}
 }
@@ -274,7 +274,7 @@ func TestHookScanCache_UnsafeKeyUsesNoCache(t *testing.T) {
 func TestHookScanCache_HintResolvedWritesEntry(t *testing.T) {
 	home := t.TempDir()
 	stdout, _, calls := cacheScan(t, home, []bd.Issue{cacheInit}, "/no/such/path", "--session-id", "s1", "--hint-id", "at-111")
-	if calls != 1 || stdout != "id: at-111\nunread: 0\n" {
+	if calls != 1 || withoutClockLine(stdout) != "id: at-111\nunread: 0\n" {
 		t.Fatalf("calls=%d stdout=%q", calls, stdout)
 	}
 	if e, ok := getCache(t, home, "s1"); !ok || e.ID != "at-111" || !e.Trusted {
