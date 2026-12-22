@@ -122,7 +122,7 @@ TOMLs do not copy the key. This key never edits the user-owned Codex config,
 changes ordinary Codex sessions, or sets the native Codex compaction scope.
 
 `use_advisors` (boolean, default `false`) and `claude_dri_model` (string,
-default `claude-opus-4-8`) together pick which model a background DRI runs
+default `opus`) together pick which model a background DRI runs
 on. Both are Claude-only: the Codex DRI's model comes from the user's own
 Codex config, not from this file. `claude_dri_model` is the "strong model"
 slot — with `use_advisors` left `false` (the default), it's the DRI session's

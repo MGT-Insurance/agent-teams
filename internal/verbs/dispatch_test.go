@@ -1725,7 +1725,7 @@ func TestBGSessionArgs_StandardArgsPresent(t *testing.T) {
 	}{
 		{"--bg", ""},
 		{"-n", name},
-		{"--model", "claude-opus-4-8"},
+		{"--model", "opus"},
 		{"--permission-mode", "bypassPermissions"},
 	}
 	for _, c := range checks {
@@ -1763,7 +1763,7 @@ func TestBGSessionArgs_StandardArgsPresent(t *testing.T) {
 }
 
 // TestBGSessionArgs_ModelOverride verifies that a non-empty model argument
-// replaces the "claude-opus-4-8" default in the --model flag.
+// replaces the "opus" default in the --model flag.
 func TestBGSessionArgs_ModelOverride(t *testing.T) {
 	args := bgSessionArgs("my-session", "/some-prompt", "sonnet", "", "", "", "")
 
@@ -1780,28 +1780,28 @@ func TestBGSessionArgs_ModelOverride(t *testing.T) {
 	if !found {
 		t.Errorf("argv missing --model flag; got: %v", args)
 	}
-	// The default "claude-opus-4-8" must NOT appear anywhere when overridden.
+	// The default "opus" must NOT appear anywhere when overridden.
 	for _, a := range args {
-		if a == "claude-opus-4-8" {
-			t.Errorf("argv should not contain default \"claude-opus-4-8\" when model override is set; got: %v", args)
+		if a == "opus" {
+			t.Errorf("argv should not contain default \"opus\" when model override is set; got: %v", args)
 		}
 	}
 }
 
 // TestBGSessionArgs_EmptyModelDefaultsToOpus verifies that an empty model
-// argument falls back to the "claude-opus-4-8" default.
+// argument falls back to the "opus" default.
 func TestBGSessionArgs_EmptyModelDefaultsToOpus(t *testing.T) {
 	args := bgSessionArgs("my-session", "/some-prompt", "", "", "", "", "")
 
 	found := false
 	for i, a := range args {
-		if a == "--model" && i+1 < len(args) && args[i+1] == "claude-opus-4-8" {
+		if a == "--model" && i+1 < len(args) && args[i+1] == "opus" {
 			found = true
 			break
 		}
 	}
 	if !found {
-		t.Errorf("argv missing --model claude-opus-4-8 pair for empty override; got: %v", args)
+		t.Errorf("argv missing --model opus pair for empty override; got: %v", args)
 	}
 }
 
@@ -1829,7 +1829,7 @@ func TestBGSessionArgs_AdvisorEnabled(t *testing.T) {
 }
 
 // TestBGSessionArgs_AdvisorDisabled verifies the disabled/unset branch: model
-// defaults to "claude-opus-4-8" and no "--advisor" flag appears anywhere in argv.
+// defaults to "opus" and no "--advisor" flag appears anywhere in argv.
 func TestBGSessionArgs_AdvisorDisabled(t *testing.T) {
 	args := bgSessionArgs("my-session", "/dri at-abc123", "", "", "", "", "")
 
@@ -1841,8 +1841,8 @@ func TestBGSessionArgs_AdvisorDisabled(t *testing.T) {
 		}
 		return false
 	}
-	if !hasPair("--model", "claude-opus-4-8") {
-		t.Errorf("argv missing \"--model\" \"claude-opus-4-8\" pair; got: %v", args)
+	if !hasPair("--model", "opus") {
+		t.Errorf("argv missing \"--model\" \"opus\" pair; got: %v", args)
 	}
 	for _, a := range args {
 		if a == "--advisor" {
@@ -1856,7 +1856,7 @@ func TestBGSessionArgs_AdvisorDisabled(t *testing.T) {
 // TestDriAdvisorSettings verifies driAdvisorSettings(home) returns ("sonnet",
 // claudeDriModel) only when config.toml's use_advisors key is true, and
 // (claudeDriModel, "") otherwise — including when config.toml is absent
-// entirely, which must resolve to the hardcoded defaults (claude-opus-4-8,
+// entirely, which must resolve to the hardcoded defaults (opus,
 // no advisor) with NO env involved. Cases with an explicit non-default
 // claude_dri_model ("haiku") in both the advisor-on and advisor-off branches
 // prove the config key actually threads through, not just the default.
@@ -1867,9 +1867,9 @@ func TestDriAdvisorSettings(t *testing.T) {
 		wantModel   string
 		wantAdvisor string
 	}{
-		{name: "absent_config_defaults", config: "", wantModel: "claude-opus-4-8", wantAdvisor: ""},
-		{name: "advisors_true_default_model", config: "use_advisors = true\n", wantModel: "sonnet", wantAdvisor: "claude-opus-4-8"},
-		{name: "advisors_false_default_model", config: "use_advisors = false\n", wantModel: "claude-opus-4-8", wantAdvisor: ""},
+		{name: "absent_config_defaults", config: "", wantModel: "opus", wantAdvisor: ""},
+		{name: "advisors_true_default_model", config: "use_advisors = true\n", wantModel: "sonnet", wantAdvisor: "opus"},
+		{name: "advisors_false_default_model", config: "use_advisors = false\n", wantModel: "opus", wantAdvisor: ""},
 		{name: "advisors_true_nondefault_model", config: "use_advisors = true\nclaude_dri_model = \"haiku\"\n", wantModel: "sonnet", wantAdvisor: "haiku"},
 		{name: "advisors_false_nondefault_model", config: "use_advisors = false\nclaude_dri_model = \"haiku\"\n", wantModel: "haiku", wantAdvisor: ""},
 		{name: "model_only_no_advisors_key", config: "claude_dri_model = \"haiku\"\n", wantModel: "haiku", wantAdvisor: ""},
