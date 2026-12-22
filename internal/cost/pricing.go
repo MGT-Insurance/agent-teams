@@ -49,21 +49,32 @@ var priceTable = map[string]modelRates{
 	// Haiku 5.5 list rates apply to prompts up to 100K tokens; longer prompts
 	// bill at $0.50/$2.50, which this flat table does not encode.
 	"claude-haiku-5-5": {input: 0.10, output: 0.50, cw5m: 0.125, cw1h: 0.20, cr: 0.01},
+	// Cache reads below are 0.05x input (Opus, Sonnet) and 0.025x (Fable).
+	// Published rates as of 2026-12-22.
+	"claude-opus-5-6":   {input: 4, output: 20, cw5m: 5, cw1h: 8, cr: 0.20},
+	"claude-sonnet-5-6": {input: 2, output: 10, cw5m: 2.50, cw1h: 4, cr: 0.10},
+	"claude-sonnet-5-5": {input: 2, output: 10, cw5m: 2.50, cw1h: 4, cr: 0.10},
+	"claude-fable-5-2":  {input: 8, output: 40, cw5m: 10, cw1h: 16, cr: 0.20},
 }
 
-// lookup finds the rates for model by prefix-matching priceTable keys.
+// lookup finds the rates for model by its longest priceTable key prefix.
 // Returns the rates and true when found, zero value and false otherwise.
 func lookup(model string) (modelRates, bool) {
-	// Cloud transcripts carry a provider-qualified id ("anthropic/claude-...").
+	// Cloud transcripts carry a provider-qualified, dotted id
+	// ("anthropic/claude-sonnet-5.5").
 	if i := strings.Index(model, "/"); i >= 0 {
 		model = model[i+1:]
 	}
-	for key, rates := range priceTable {
-		if strings.HasPrefix(model, key) {
-			return rates, true
+	model = strings.ReplaceAll(model, ".", "-")
+	// Longest wins: "claude-sonnet-5" is also a prefix of "claude-sonnet-5-5".
+	var best string
+	for key := range priceTable {
+		if len(key) > len(best) && strings.HasPrefix(model, key) {
+			best = key
 		}
 	}
-	return modelRates{}, false
+	rates, ok := priceTable[best]
+	return rates, ok
 }
 
 // Cost returns an estimated USD cost for u under model's published price table,

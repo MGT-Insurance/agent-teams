@@ -43,7 +43,7 @@ const useAdvisorsDefault = false
 // claude_dri_model is absent from config.toml. It mirrors the
 // driDefaultModel constant in internal/verbs (kept as a separate literal
 // here so this package does not import internal/verbs).
-const claudeDriModelDefault = "claude-opus-4-8"
+const claudeDriModelDefault = "opus"
 
 // RuntimeDefault reads config.toml beneath home and returns the selected
 // dispatch-class default. Missing files and missing selected keys have no

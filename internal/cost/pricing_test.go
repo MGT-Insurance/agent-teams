@@ -92,6 +92,38 @@ func TestCost_knownModels(t *testing.T) {
 			wantUSD: 0.60,
 			wantOK:  true,
 		},
+		{
+			name:  "opus-5-6 all five rates",
+			model: "claude-opus-5-6",
+			usage: TokenUsage{InputTokens: 1_000_000, OutputTokens: 1_000_000, CacheCreation5mTokens: 1_000_000, CacheCreation1hTokens: 1_000_000, CacheReadInputTokens: 1_000_000},
+			// 1M each: $4 + $20 + $5 + $8 + $0.20 = $37.20
+			wantUSD: 37.20,
+			wantOK:  true,
+		},
+		{
+			name:  "sonnet-5-6 all five rates",
+			model: "claude-sonnet-5-6",
+			usage: TokenUsage{InputTokens: 1_000_000, OutputTokens: 1_000_000, CacheCreation5mTokens: 1_000_000, CacheCreation1hTokens: 1_000_000, CacheReadInputTokens: 1_000_000},
+			// 1M each: $2 + $10 + $2.50 + $4 + $0.10 = $18.60
+			wantUSD: 18.60,
+			wantOK:  true,
+		},
+		{
+			name:  "sonnet-5-5 all five rates",
+			model: "claude-sonnet-5-5",
+			usage: TokenUsage{InputTokens: 1_000_000, OutputTokens: 1_000_000, CacheCreation5mTokens: 1_000_000, CacheCreation1hTokens: 1_000_000, CacheReadInputTokens: 1_000_000},
+			// 1M each: $2 + $10 + $2.50 + $4 + $0.10 = $18.60
+			wantUSD: 18.60,
+			wantOK:  true,
+		},
+		{
+			name:  "fable-5-2 all five rates",
+			model: "claude-fable-5-2",
+			usage: TokenUsage{InputTokens: 1_000_000, OutputTokens: 1_000_000, CacheCreation5mTokens: 1_000_000, CacheCreation1hTokens: 1_000_000, CacheReadInputTokens: 1_000_000},
+			// 1M each: $8 + $40 + $10 + $16 + $0.20 = $74.20
+			wantUSD: 74.20,
+			wantOK:  true,
+		},
 	}
 
 	for _, tc := range tests {
@@ -202,15 +234,39 @@ func TestIsPriced(t *testing.T) {
 
 func TestCost_providerPrefixedModel(t *testing.T) {
 	u := TokenUsage{InputTokens: 1000, OutputTokens: 1000}
-	plain, okP := Cost("claude-sonnet-5", u)
-	pref, okQ := Cost("anthropic/claude-sonnet-5.5", u)
-	if !okP || !okQ || plain != pref || pref <= 0 {
-		t.Errorf("prefixed id should price like claude-sonnet-5: plain=%v/%v prefixed=%v/%v", plain, okP, pref, okQ)
+	for dotted, dashed := range map[string]string{
+		"anthropic/claude-sonnet-5.5": "claude-sonnet-5-5",
+		"anthropic/claude-opus-5.6":   "claude-opus-5-6",
+		"anthropic/claude-fable-5.2":  "claude-fable-5-2",
+		"anthropic/claude-haiku-5.5":  "claude-haiku-5-5",
+	} {
+		want, okP := Cost(dashed, u)
+		got, okQ := Cost(dotted, u)
+		if !okP || !okQ || got != want || got <= 0 {
+			t.Errorf("%s should price like %s: want=%v/%v got=%v/%v", dotted, dashed, want, okP, got, okQ)
+		}
 	}
 	if _, ok := Cost("anthropic/claude-unknown-9", u); ok {
 		t.Error("unknown prefixed model must stay unpriced")
 	}
-	if _, ok := Cost("anthropic/claude-opus-5.5", u); ok {
-		t.Error("model absent from table must stay unpriced")
+}
+
+// Map iteration order is random, so repeat to catch a first-hit lookup.
+func TestCost_overlappingPrefixes(t *testing.T) {
+	u := TokenUsage{InputTokens: 1_000_000}
+	for model, want := range map[string]float64{
+		"claude-sonnet-5":            3,
+		"claude-sonnet-5-20260315":   3,
+		"claude-sonnet-5-5":          2,
+		"claude-sonnet-5-6-20261201": 2,
+		"claude-fable-5":             10,
+		"claude-fable-5-2":           8,
+	} {
+		for range 200 {
+			if got, ok := Cost(model, u); !ok || got != want {
+				t.Errorf("Cost(%q) = %v/%v, want %v/true", model, got, ok, want)
+				break
+			}
+		}
 	}
 }
