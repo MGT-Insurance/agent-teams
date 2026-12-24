@@ -309,6 +309,10 @@ func (c *showKong) Run(ctx *cli.Context) error {
 	if err != nil {
 		return err
 	}
+	// A message's text is its sender's, so quote it like the inbox does.
+	if strings.Contains(c.ID, "-wisp-") || strings.Contains(out, "Type: message") {
+		out = quotedMailRule + "\n" + quoteMailText(out)
+	}
 	fmt.Fprintln(ctx.Stdout, out)
 	return nil
 }
