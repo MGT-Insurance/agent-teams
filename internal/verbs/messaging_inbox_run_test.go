@@ -98,8 +98,8 @@ func TestInboxRun_PrintsRunMessagesBeforeAtMailAndAcks(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := e.stdout.String()
-	i5 := strings.Index(out, "from agent:steward (run comment 5, 2026-11-06T18:04:05.000Z):\nfirst words")
-	i6 := strings.Index(out, "from agent:steward (run comment 6, 2026-11-06T18:05:05.000Z):\nsecond words")
+	i5 := strings.Index(out, "from agent:steward (run comment 5, 2026-11-06T18:04:05.000Z):\n> first words")
+	i6 := strings.Index(out, "from agent:steward (run comment 6, 2026-11-06T18:05:05.000Z):\n> second words")
 	iAt := strings.Index(out, "from at mail")
 	if i5 < 0 || i6 < i5 || iAt < i6 {
 		t.Fatalf("order wrong (5=%d 6=%d at=%d):\n%s", i5, i6, iAt, out)

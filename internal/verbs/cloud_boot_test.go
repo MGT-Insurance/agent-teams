@@ -482,7 +482,7 @@ func TestCloudBootResumeWithWakeAndState(t *testing.T) {
 		t.Fatalf("argv lacks --resume sid-9: %q", argv)
 	}
 	prompt := argv[len(argv)-1]
-	for _, want := range []string{"seq 42", "op comment", "author eric@example.com", "please rebase\nthanks", "ateam show at-ab12"} {
+	for _, want := range []string{"seq 42", "op comment", "author eric@example.com", "> please rebase\n> thanks", "ateam show at-ab12"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("prompt missing %q:\n%s", want, prompt)
 		}

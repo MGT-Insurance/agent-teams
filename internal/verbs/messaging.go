@@ -790,9 +790,9 @@ func (r runInboxState) ack(ctx *cli.Context) {
 // printInboxBlock prints run messages first, then at mail, in one block.
 func printInboxBlock(ctx *cli.Context, runMsgs []inboxFile, messages []bd.Issue) {
 	fmt.Fprintln(ctx.Stdout, "<system-reminder>")
-	fmt.Fprintf(ctx.Stdout, "You have %d unread message(s):\n", len(runMsgs)+len(messages))
+	fmt.Fprintf(ctx.Stdout, "You have %d unread message(s): %s\n", len(runMsgs)+len(messages), quotedMailRule)
 	for _, m := range runMsgs {
-		fmt.Fprintf(ctx.Stdout, "\nfrom %s (run comment %d, %s):\n%s\n", m.Author, m.Seq, m.At, m.Text)
+		fmt.Fprintf(ctx.Stdout, "\nfrom %s (run comment %d, %s):\n%s\n", mailHeaderField(m.Author), m.Seq, mailHeaderField(m.At), quoteMailText(m.Text))
 	}
 	printMessageEntries(ctx, messages)
 	fmt.Fprintln(ctx.Stdout, "</system-reminder>")
@@ -1281,7 +1281,7 @@ func printMessageEntries(ctx *cli.Context, messages []bd.Issue) {
 		if sender == "" {
 			sender = msg.CreatedBy
 		}
-		fmt.Fprintf(ctx.Stdout, "\n[%s] from: %s\n%s\n", msg.ID, sender, msg.Description)
+		fmt.Fprintf(ctx.Stdout, "\n[%s] from: %s\n%s\n", mailHeaderField(msg.ID), mailHeaderField(sender), quoteMailText(msg.Description))
 	}
 	fmt.Fprintln(ctx.Stdout, "To re-read a consumed message:")
 	for _, msg := range messages {
