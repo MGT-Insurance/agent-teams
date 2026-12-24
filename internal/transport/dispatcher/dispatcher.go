@@ -95,8 +95,8 @@ func (d *Dispatcher) CloseTopic(threadRef string) error {
 	return err
 }
 
-// Receive returns at once: inbound Telegram reaches the cloud steward, not the
-// run.
+// Receive returns at once: inbound Telegram goes to the cloud steward, or, for
+// a direct topic, to the run as inbox mail. Neither comes through Receive.
 func (d *Dispatcher) Receive(handler func(transport.Reply) error) error {
-	return errors.New("dispatcher transport does not receive; inbound Telegram reaches the cloud steward")
+	return errors.New("dispatcher transport does not receive; inbound Telegram reaches the cloud steward or the run's inbox mail")
 }
