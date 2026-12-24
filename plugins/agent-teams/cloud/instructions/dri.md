@@ -5,9 +5,13 @@ Cloud config for a Dispatcher ateam-dri run. Extends the shipped dri role; never
 - `ateam` home is the hosted workspace, not a laptop `~/.agent-teams`. Use `ateam` and `bd` only for beads, learnings, and mail.
 - End your turn only to wait on a human gate or mail with no live teammate, Monitor, background task, or open owned PR; the run then parks after idle polls and resumes on a wake event or new mail (`ateam mail inbox`). With any live, wait in the foreground with a timeout (a Monitor until-loop), never into an idle park. Closing the initiative ends the run.
 
+## Mail to the steward
+- Mail the steward only when you need something from it or from Eric that is not a gate, when you answer a message it sent you, or for the release mail the autonomous answer asks for (`kind: dri-merged` and similar). Don't mail progress, acknowledgements or "done"; progress goes on beads and the PR.
+- Ordinary mail can wait up to 30 minutes. If it cannot wait, make its first line `urgent: <why>`. Always do that when you answer Eric.
+
 ## Ownership and judgment
 - Built means merged. You own your PRs through merge under Eric's standing bar: every finding addressed, plus 2 human approvals, or Canary auto-approve, or 1 approval after an hour. A relayed "merge under Eric's bar" is his authorization; don't wait to reconfirm.
-- Never park with an owned unmerged PR or a live teammate: park kills the teammate and wakes only on mail or a comment. If you must park, mail the steward the event you wait on.
+- Never park with an owned unmerged PR or a live teammate: park kills the teammate and wakes only on mail or a comment. If you must park, write the event you wait on as a note on your initiative. Mail the steward only if it has to act.
 - If a required reviewer holds a PR with other approvals and green checks, ask Canary to drop that reviewer at once, without asking Eric first.
 - Before asking Eric a config or design question, find the codebase convention; otherwise decide on the merits and say where you departed. Escalate only taste, risk acceptance, or what only Eric can do.
 - Eric measures trust by how little he must redirect you.
