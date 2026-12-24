@@ -115,6 +115,23 @@ func newPeerMailOp(to, run, body string) outboxPeerMailOp {
 	return outboxPeerMailOp{Op: "mail", To: to, Run: run, Body: body}
 }
 
+// outboxAskPoOp is the outbox line that asks the Dispatcher to give a question
+// to the run's product owner: {"op":"ask-po","body":...}. It names no PO and no
+// initiative. The field order is part of the Dispatcher contract.
+type outboxAskPoOp struct {
+	Op   string `json:"op"`
+	Body string `json:"body"`
+}
+
+// newAskPoOp builds the ask-po op. It truncates body to maxGateOutboxAskRunes
+// runes.
+func newAskPoOp(body string) outboxAskPoOp {
+	if r := []rune(body); len(r) > maxGateOutboxAskRunes {
+		body = string(r[:maxGateOutboxAskRunes])
+	}
+	return outboxAskPoOp{Op: "ask-po", Body: body}
+}
+
 // outboxAckOp is the outbox line that acknowledges run messages:
 // {"op":"ack","seqs":[...]}.
 type outboxAckOp struct {
