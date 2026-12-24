@@ -131,3 +131,11 @@ func TestCloudStewardMailBodyExact(t *testing.T) {
 		t.Fatalf("body = %q\nwant %q", got, want)
 	}
 }
+
+func TestCloudCommentText_LaptopPOGetsNoReplyCommand(t *testing.T) {
+	got := cloudCommentText("po-payments", "b", "k")
+	want := "message from po-payments:\nb\n\nDo not reply: a cloud run has no mail route to a laptop PO.\nmail-key: k"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
