@@ -83,7 +83,7 @@ func (c *mailListKong) Run(ctx *cli.Context) error {
 			records[i] = mailRecord{
 				ID:        msg.ID,
 				To:        msg.Assignee,
-				From:      from,
+				From:      mailSender(from),
 				Subject:   msg.Title,
 				Body:      msg.Description,
 				Status:    mailStatus(msg.Labels),
@@ -116,7 +116,7 @@ func (c *mailListKong) Run(ctx *cli.Context) error {
 		status := mailStatus(msg.Labels)
 		created := mailFormatCreatedAt(msg.CreatedAt)
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n",
-			mailHeaderField(msg.ID), mailHeaderField(msg.Assignee), mailHeaderField(from), subject, status, mailHeaderField(created))
+			mailHeaderField(msg.ID), mailHeaderField(msg.Assignee), mailSender(from), subject, status, mailHeaderField(created))
 	}
 	return w.Flush()
 }

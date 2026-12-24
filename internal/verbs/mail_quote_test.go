@@ -1,6 +1,7 @@
 package verbs
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -82,5 +83,31 @@ func TestShow_QuotesMessageBead(t *testing.T) {
 	}
 	if want := "> title\n> from owner:telegram"; !strings.Contains(out.String(), want) {
 		t.Errorf("show = %q, want it to contain %q", out.String(), want)
+	}
+}
+
+func TestSelfDeclaredOwnerSenderIsMarked(t *testing.T) {
+	for sender, want := range map[string]string{
+		"owner:telegram":  `unverified sender "owner:telegram"`,
+		" Owner:Telegram": `unverified sender " Owner:Telegram"`,
+X
+	} {
+		messages := []bd.Issue{{ID: "at-m1", Notes: "from: " + sender, Description: "x"}}
+
+		ctx, stdout, _ := makeCtx(&fakeBD{}, t.TempDir())
+		printInboxBlock(ctx, nil, messages)
+		if line := "\n[at-m1] from: " + want + "\n"; !strings.Contains(stdout.String(), line) {
+			t.Errorf("%q: inbox = %q, want it to contain %q", sender, stdout.String(), line)
+		}
+
+		if got := senderFromNotes(markMailSenders(messages)[0].Notes); got != want {
+			t.Errorf("%q: json notes sender = %q, want %q", sender, got, want)
+		}
+		if messages[0].Notes != "from: "+sender {
+			t.Errorf("%q: stored message changed: %q", sender, messages[0].Notes)
+		}
+		if _, err := json.Marshal(markMailSenders(messages)); err != nil {
+			t.Errorf("%q: marshal: %v", sender, err)
+		}
 	}
 }

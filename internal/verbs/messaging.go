@@ -655,7 +655,7 @@ func (c *inboxKong) Run(ctx *cli.Context) error {
 	}
 
 	if c.JSON {
-		raw, err := json.Marshal(messages)
+		raw, err := json.Marshal(markMailSenders(messages))
 		if err != nil {
 			return fmt.Errorf("ateam inbox: marshal: %w", err)
 		}
@@ -1281,7 +1281,7 @@ func printMessageEntries(ctx *cli.Context, messages []bd.Issue) {
 		if sender == "" {
 			sender = msg.CreatedBy
 		}
-		fmt.Fprintf(ctx.Stdout, "\n[%s] from: %s\n%s\n", mailHeaderField(msg.ID), mailHeaderField(sender), quoteMailText(msg.Description))
+		fmt.Fprintf(ctx.Stdout, "\n[%s] from: %s\n%s\n", mailHeaderField(msg.ID), mailSender(sender), quoteMailText(msg.Description))
 	}
 	fmt.Fprintln(ctx.Stdout, "To re-read a consumed message:")
 	for _, msg := range messages {
