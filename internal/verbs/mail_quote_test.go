@@ -90,7 +90,7 @@ func TestSelfDeclaredOwnerSenderIsMarked(t *testing.T) {
 	for sender, want := range map[string]string{
 		"owner:telegram":  `unverified sender "owner:telegram"`,
 		" Owner:Telegram": `unverified sender " Owner:Telegram"`,
-X
+		"at-run2":         "at-run2",
 	} {
 		messages := []bd.Issue{{ID: "at-m1", Notes: "from: " + sender, Description: "x"}}
 
