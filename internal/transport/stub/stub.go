@@ -33,6 +33,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mgt-insurance/agent-teams/internal/ownermsg"
 	"github.com/mgt-insurance/agent-teams/internal/transport"
 )
 
@@ -137,6 +138,9 @@ func (s *Stub) Send(msg transport.OutboundMessage) (string, error) {
 // same way it declares mentions_self. message_ref is passed through verbatim
 // — it is transport-opaque above this layer, and the Telegram transport's
 // composite "<chat_id>:<message_id>" shape is just a string here.
+//
+// Optional "owner" (an ownermsg.Message), "only_direct" and "not_owner" model
+// direct topics the same way: the reply file declares them itself.
 func (s *Stub) Receive(handler func(transport.Reply) error) error {
 	matches, err := filepath.Glob(filepath.Join(s.dir, "reply-*.json"))
 	if err != nil {
@@ -157,6 +161,10 @@ func (s *Stub) Receive(handler func(transport.Reply) error) error {
 			MentionsSelf bool     `json:"mentions_self"`
 			Direct       bool     `json:"direct"`
 			MessageRef   string   `json:"message_ref"`
+
+			Owner      *ownermsg.Message `json:"owner"`
+			OnlyDirect bool              `json:"only_direct"`
+			NotOwner   string            `json:"not_owner"`
 		}
 		if err := json.Unmarshal(data, &r); err != nil {
 			return fmt.Errorf("stub: parse %s: %w", path, err)
@@ -169,6 +177,9 @@ func (s *Stub) Receive(handler func(transport.Reply) error) error {
 			MentionsSelf: r.MentionsSelf,
 			Direct:       r.Direct,
 			MessageRef:   r.MessageRef,
+			Owner:        r.Owner,
+			OnlyDirect:   r.OnlyDirect,
+			NotOwner:     r.NotOwner,
 		}
 
 		if err := handler(reply); err != nil {

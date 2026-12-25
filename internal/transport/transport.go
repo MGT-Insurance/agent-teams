@@ -21,6 +21,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/mgt-insurance/agent-teams/internal/ownermsg"
 	"github.com/mgt-insurance/agent-teams/internal/sentlog"
 )
 
@@ -147,6 +148,17 @@ type Reply struct {
 	// Relay-opaque, so no relay knowledge enters this package and no relay
 	// knowledge of the ref's shape leaks out of the transport.
 	MessageRef string
+	// Owner is the message in full. A transport sets it only when direct
+	// topics are on and a message in a topic is from the configured owner id
+	// and has no sender chat. The relay then decides whether it goes straight
+	// to the topic's DRI.
+	Owner *ownermsg.Message
+	// OnlyDirect marks an edit, or a kind of message the transport otherwise
+	// drops: any path but the direct one must drop it.
+	OnlyDirect bool
+	// NotOwner names the sender, "@bob (id 123)", of a topic message that is
+	// not from the owner while direct topics are on; "" otherwise.
+	NotOwner string
 }
 
 // factory is the function signature all transport constructors must satisfy.
