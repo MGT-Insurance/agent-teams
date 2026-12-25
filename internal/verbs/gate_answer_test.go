@@ -212,8 +212,9 @@ func TestClearGateAnswer_UsageErrors(t *testing.T) {
 
 	t.Setenv("DSP_BEAD", "")
 	ctx, calls := newCtx(t, nil)
+	// Outside a run the id must name a message the relay recorded.
 	err := (&clearGateKong{ID: "at-3", Answer: strptr(testMessageID)}).Run(ctx)
-	if exitOf(err) != 2 || len(*calls) != 0 || !strings.Contains(err.Error(), "cloud run") {
+	if exitOf(err) != 1 || len(*calls) != 0 || !strings.Contains(err.Error(), "recorded no message") {
 		t.Errorf("outside a run: exit = %d, bd calls = %d (%v)", exitOf(err), len(*calls), err)
 	}
 }
