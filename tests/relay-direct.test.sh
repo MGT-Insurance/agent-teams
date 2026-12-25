@@ -459,20 +459,28 @@ for n in $numbers; do
   pids+=("$!")
 done
 
-status=0
+# The logs of every failed scenario come first and what failed comes last, so it
+# is at the end of the output.
+failed=()
 i=0
 for n in $numbers; do
   if wait "${pids[$i]}"; then
     grep "^PASS" "$T/s$n/out"
   else
-    status=1
-    echo "FAIL scenario $n:"
-    grep -v "beads.role\|git config" "$T/s$n/out" | tail -40
+    failed+=("$n")
+    echo "--- scenario $n output ---"
+    sed '/^FAIL /,$d' "$T/s$n/out" | grep -v "beads.role\|git config" | tail -20 || true
     if [ -f "$T/s$n/relay.log" ]; then
-      echo "--- relay log $n (last 30 lines) ---"
-      grep -v "poll: offset" "$T/s$n/relay.log" | tail -30
+      echo "--- scenario $n relay log (last 30 lines) ---"
+      grep -v "poll: offset" "$T/s$n/relay.log" | tail -30 || true
     fi
   fi
   i=$((i + 1))
 done
-exit "$status"
+
+[ "${#failed[@]}" -eq 0 ] && exit 0
+for n in "${failed[@]}"; do
+  echo "=== scenario $n failed ==="
+  sed -n '/^FAIL /,$p' "$T/s$n/out" | grep . || echo "a command failed with no assertion; see its output above"
+done
+exit 1
