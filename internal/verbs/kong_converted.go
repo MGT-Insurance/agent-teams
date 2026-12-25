@@ -853,7 +853,7 @@ func (c *clearGateKong) removeHumanIfUngated(ctx *cli.Context) error {
 	if anyGateLabelRemains(issueAfter.Labels) {
 		return nil
 	}
-	out, err = ctx.BD.Run("label", "remove", c.ID, "human")
+	out, err := ctx.BD.Run("label", "remove", c.ID, "human")
 	if out != "" {
 		fmt.Fprintln(ctx.Stdout, out)
 	}
