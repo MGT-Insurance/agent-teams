@@ -18,9 +18,19 @@ import (
 // directInterval is how often the worker retries records that are not sent.
 const directInterval = 30 * time.Second
 
-// directTries is how many failed sends of one record are made before it is
-// handed to the steward.
-const directTries = 5
+// A record is handed to the steward after directTries failed sends, the first
+// of them at least directPatience ago: every new record wakes a pass, so the
+// count alone can be reached in seconds.
+const (
+	directTries    = 5
+	directPatience = 10 * time.Minute
+)
+
+// sendFailures is the failed sends of one record.
+type sendFailures struct {
+	count int
+	since time.Time
+}
 
 // directDelivery is the worker's state. The func fields are test seams; nil
 // means the production one.
@@ -28,6 +38,7 @@ type directDelivery struct {
 	newSend  func(id, file, dedupKey string) *sendKong
 	notify   func(ctx *cli.Context, id, line string) error
 	hungWake hungWakeSendFunc
+	now      func() time.Time
 
 	// wake tells the worker a record was saved. Nil outside Run.
 	wake chan struct{}
@@ -39,8 +50,8 @@ type directDelivery struct {
 
 	// Only the worker uses these: failed sends of each record, and the records
 	// whose topic was told that they are stuck.
-	tries map[string]int
-	said  map[string]bool
+	failures map[string]sendFailures
+	said     map[string]bool
 }
 
 // dropOnlyDirect reports whether reply is one that only the direct path may
@@ -161,24 +172,59 @@ func (c *relayKong) directPass(ctx *cli.Context, stop <-chan struct{}) {
 		c.direct.mu.Unlock()
 		if err := c.deliver(ctx, r, fresh); err != nil {
 			transport.Logf(ctx.Stderr, 0, "message %s for %s is not sent yet: %v", r.ID, r.Initiative, err)
-			if c.direct.tries == nil {
-				c.direct.tries, c.direct.said = map[string]int{}, map[string]bool{}
-			}
-			c.direct.tries[r.ID]++
-			failed[r.Initiative] = c.direct.tries[r.ID] < directTries || !c.giveUp(ctx, r)
+			failed[r.Initiative] = !c.outOfPatience(r.ID) || !c.giveUp(ctx, r)
 		}
 	}
+}
+
+// outOfPatience counts one more failed send of record id and reports whether
+// it is time to stop retrying it.
+func (c *relayKong) outOfPatience(id string) bool {
+	now := time.Now
+	if c.direct.now != nil {
+		now = c.direct.now
+	}
+	if c.direct.failures == nil {
+		c.direct.failures, c.direct.said = map[string]sendFailures{}, map[string]bool{}
+	}
+	f := c.direct.failures[id]
+	if f.count == 0 {
+		f.since = now()
+	}
+	f.count++
+	c.direct.failures[id] = f
+	return f.count >= directTries && now().Sub(f.since) >= directPatience
 }
 
 // giveUp hands a record that keeps failing to the steward, as a reply relayed
 // without direct topics would have gone, and says so in the topic. It returns
 // false while the record stays to be retried: with no steward to read it, or
-// when that send fails too.
+// when that send fails too. A record whose mail is already stored is not handed
+// over, which would deliver it twice; it is marked sent.
 func (c *relayKong) giveUp(ctx *cli.Context, r ownermsg.Record) bool {
 	say := func(line string) {
 		if err := c.topicLine(ctx, r.Initiative, line); err != nil {
 			transport.Logf(ctx.Stderr, 0, "post to the topic of %s: %v", r.Initiative, err)
 		}
+	}
+	mail, err := readOwnerMail(ctx, r.ID)
+	if err != nil {
+		transport.Logf(ctx.Stderr, 0, "message %s for %s: %v", r.ID, r.Initiative, err)
+		return false
+	}
+	if mail.ID != "" {
+		id := mail.ID
+		if mail.Assignee == StewardHandle {
+			id = ""
+		}
+		if err := ownermsg.MarkSent(ctx.Home, r.ID, id); err != nil {
+			transport.Logf(ctx.Stderr, 0, "mark message %s sent: %v", r.ID, err)
+			return false
+		}
+		if id != "" && mail.Status != "closed" {
+			c.reportNotWoken(ctx, r.Initiative, "the relay could not finish delivering the message", hasSteward(ctx))
+		}
+		return true
 	}
 	if !hasSteward(ctx) {
 		if !c.direct.said[r.ID] {
@@ -273,7 +319,7 @@ func (c *relayKong) deliver(ctx *cli.Context, r ownermsg.Record, fresh bool) err
 	}
 
 	steward := hasSteward(ctx)
-	text := ownermsg.Text(r, ownermsg.Open(ctx.Home, r.Initiative, issue.Labels), steward)
+	text := ownermsg.Text(r, ownermsg.MarkTaken(ctx.Home, r, ownermsg.Open(ctx.Home, r.Initiative, issue.Labels)), steward)
 	file, err := writeEnvelopeToTemp(text)
 	if err != nil {
 		return err

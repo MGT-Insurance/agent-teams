@@ -38,7 +38,7 @@ The paths on this page assume the default workspace; use `$AGENT_TEAMS_HOME` if 
 
 ## What you see
 
-The relay reacts with 👀 once it has put your message in the DRI's mailbox. A stopped DRI is started. If it cannot be started (a failed resume, a disabled repo, a session list that cannot be read, or on a hosted workspace a session that is listed but not running), the message waits in its mailbox, the topic says so, and the Steward is told. If the message cannot be mailed after a few tries, it goes to the Steward instead and the topic says so; with no Steward the relay keeps trying. If the initiative closes before the message is mailed, it goes to the Steward instead. `ateam close` refuses while one of your messages is unread.
+The relay reacts with 👀 once it has put your message in the DRI's mailbox. A stopped DRI is started. If it cannot be started (a failed resume, a disabled repo, a session list that cannot be read, or on a hosted workspace a session that is listed but not running), the message waits in its mailbox, the topic says so, and the Steward is told. If the message cannot be mailed after at least five tries over ten minutes or more, it goes to the Steward instead and the topic says so; with no Steward the relay keeps trying. If the initiative closes before the message is mailed, it goes to the Steward instead. `ateam close` refuses while one of your messages is unread.
 
 ## Answering a question
 
@@ -75,4 +75,4 @@ Sent records are removed after 30 days, when the relay starts.
 - Telegram keeps updates for 24 hours. A relay that is down longer loses them.
 - If beads cannot be read when a message arrives, it takes the unrouted path, and a machine that is not the fallback responder drops it. Kinds other than text, photo and file are dropped then.
 - A DRI waiting on a dialog in its own terminal reads your message only after the dialog is answered.
-- While the mail store is down the relay retries. The only sign in the topic is the missing 👀, and with no Steward one line after a few tries.
+- While the mail store is down the relay retries. The only sign in the topic is the missing 👀, and with no Steward one line after ten minutes.

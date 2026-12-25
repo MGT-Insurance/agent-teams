@@ -89,7 +89,7 @@ func Text(r Record, open []Question, steward bool) string {
 	couldAnswer := false
 	for _, q := range open {
 		early := !q.Raised.IsZero() && r.SentAt.Truncate(time.Second).Before(q.Raised.Truncate(time.Second))
-		couldAnswer = couldAnswer || !early
+		couldAnswer = couldAnswer || (!early && q.Taken == "")
 		line := "Open question " + OneLine(q.Label)
 		if !q.Raised.IsZero() {
 			line += ", raised " + q.Raised.UTC().Format(time.RFC3339)
@@ -101,6 +101,8 @@ func Text(r Record, open []Question, steward bool) string {
 		switch {
 		case own == "":
 			add("This cannot answer it: it has none of their own words.")
+		case q.Taken != "":
+			add("Another version of this message already answered %s, so it cannot answer this one.", OneLine(q.Taken))
 		case early:
 			add("This was sent before the question, so it cannot answer it.")
 		case q.Raised.IsZero():

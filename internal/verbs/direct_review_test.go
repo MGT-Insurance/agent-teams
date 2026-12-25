@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mgt-insurance/agent-teams/internal/bd"
 	"github.com/mgt-insurance/agent-teams/internal/cli"
@@ -123,15 +124,18 @@ func TestRelayDirect_AMessageThatCannotBeSentGoesToTheStewardOnce(t *testing.T) 
 	withSteward(t, r.ctx)
 	r.handle(t, ownerReply(1, "yes"))
 	r.ctx.BD = goneBD{r.mail}
-	for range 4 {
+	now := time.Now()
+	r.c.direct.now = func() time.Time { return now }
+	// Many passes in seconds, as a burst of new messages causes.
+	for range 12 {
 		r.pass()
+		now = now.Add(time.Second)
 	}
 	if r.stewardDeliveries() != 0 || len(r.lines) != 0 {
 		t.Fatal("handed over too early", r.lines)
 	}
-	for range 4 {
-		r.pass()
-	}
+	now = now.Add(directPatience)
+	r.pass()
 	want := "I could not deliver your message to the DRI for at-abc, so I gave it to the steward."
 	if r.stewardDeliveries() != 1 || len(r.lines) != 1 || r.lines[0] != want || len(r.unsent(t)) != 0 {
 		t.Fatal(r.stewardDeliveries(), r.lines, r.unsent(t))
@@ -142,11 +146,61 @@ func TestRelayDirect_WithNoStewardAStuckMessageIsKeptAndSaidOnce(t *testing.T) {
 	r := newDirectRig(t)
 	r.handle(t, ownerReply(1, "yes"))
 	r.ctx.BD = goneBD{r.mail}
+	now := time.Now()
+	r.c.direct.now = func() time.Time { return now }
 	for range 12 {
 		r.pass()
+		now = now.Add(time.Minute)
 	}
 	if r.stewardDeliveries() != 0 || len(r.lines) != 1 || len(r.unsent(t)) != 1 {
 		t.Fatal(r.stewardDeliveries(), r.lines, r.unsent(t))
+	}
+}
+
+// A mail stored by an earlier pass must not also be given to the steward.
+func TestRelayDirect_GivingUpLeavesAStoredMailWithTheDRI(t *testing.T) {
+	for _, status := range []string{"open", "closed"} {
+		r := newDirectRig(t)
+		withSteward(t, r.ctx)
+		r.handle(t, ownerReply(1, "yes"))
+		r.c.direct.fresh = nil
+		key := "dedup:" + ownermsg.DedupKey(ownermsg.NewID("-1", 1, 1))
+		r.mail.messages["at-old"] = &bd.Issue{ID: "at-old", IssueType: "message", Assignee: "at-abc", Status: status, Labels: []string{key}}
+		if status == "closed" {
+			// Read already: deliver marks it without giving up.
+			r.pass()
+		} else {
+			r.ctx.BD = goneBD{r.mail}
+			now := time.Now()
+			r.c.direct.now = func() time.Time { return now }
+			for range 6 {
+				r.pass()
+				now = now.Add(directPatience)
+			}
+		}
+		if r.stewardDeliveries() != 0 || len(r.unsent(t)) != 0 {
+			t.Errorf("%s: steward %d, lines %v, unsent %d", status, r.stewardDeliveries(), r.lines, len(r.unsent(t)))
+		}
+		if mail, _, _ := ownermsg.SentMail(r.ctx.Home, ownermsg.NewID("-1", 1, 1)); mail != "at-old" {
+			t.Errorf("%s: marker names %q", status, mail)
+		}
+	}
+}
+
+func TestInbox_AnEditOfAnAnsweredMessageOffersNoOtherQuestion(t *testing.T) {
+	r := newAnswerRig(t, "gate:question", "gate:review")
+	if err := r.clear(r.message(t, 1, nil), "", "question"); err != nil {
+		t.Fatal(err)
+	}
+	edit := r.message(t, 2, func(m *ownermsg.Record) { m.MessageID, m.Edited = 1, true })
+	record, err := ownermsg.Load(r.ctx.Home, edit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := ownerText(r.ctx, record)
+	want := "Another version of this message already answered gate:question, so it cannot answer this one."
+	if !strings.Contains(got, want) || strings.Contains(got, "--answer") {
+		t.Fatal(got)
 	}
 }
 

@@ -56,7 +56,7 @@ func verifiedOwnerMail(ctx *cli.Context, msg bd.Issue, sender string) (string, b
 func ownerText(ctx *cli.Context, r ownermsg.Record) string {
 	var open []ownermsg.Question
 	if issue, err := bd.ShowIssue(ctx.BD, r.Initiative); err == nil {
-		open = ownermsg.Open(ctx.Home, r.Initiative, issue.Labels)
+		open = ownermsg.MarkTaken(ctx.Home, r, ownermsg.Open(ctx.Home, r.Initiative, issue.Labels))
 	}
 	return ownermsg.Text(r, open, hasSteward(ctx))
 }

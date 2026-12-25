@@ -19,6 +19,28 @@ type Question struct {
 	Ask   string `json:"ask,omitempty"`
 	// Raised is zero when no time was recorded for the label.
 	Raised time.Time `json:"raised"`
+	// Taken is the label another version of the message being read already
+	// answered, which leaves this question out of its reach. MarkTaken sets it.
+	Taken string `json:"-"`
+}
+
+// MarkTaken sets Taken on the questions r cannot answer because some version of
+// its message already answered one: clear-gate then takes it for that question
+// only. A read that fails marks nothing; clear-gate still refuses.
+func MarkTaken(home string, r Record, open []Question) []Question {
+	versions, _ := Versions(home, r.Chat, r.MessageID)
+	for _, v := range versions {
+		answer, err := LoadAnswer(home, v.ID)
+		if err != nil || answer == nil {
+			continue
+		}
+		for i, q := range open {
+			if q.Label != answer.Label || !q.Raised.Equal(answer.Raised) {
+				open[i].Taken = answer.Label
+			}
+		}
+	}
+	return open
 }
 
 // askMax is the most characters of a question that are kept.
