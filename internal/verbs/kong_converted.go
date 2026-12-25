@@ -27,6 +27,7 @@ import (
 	"github.com/mgt-insurance/agent-teams/internal/cli"
 	"github.com/mgt-insurance/agent-teams/internal/cost"
 	"github.com/mgt-insurance/agent-teams/internal/initiative"
+	"github.com/mgt-insurance/agent-teams/internal/runtools"
 	"github.com/mgt-insurance/agent-teams/internal/sentlog"
 	"github.com/mgt-insurance/agent-teams/internal/transport"
 	"github.com/mgt-insurance/agent-teams/internal/workspace"
@@ -621,11 +622,15 @@ func (c *gateKong) Run(ctx *cli.Context) error {
 // ── clear-gate ────────────────────────────────────────────────────────────────
 
 // clearGateKong is the kong-converted form of clear-gate.
-// Takes a positional <id>, an optional --file flag, and an optional --pr
-// discriminator (docs/multi-pr-contract.md §3).
+// Takes a positional <id>, optional --file and --answer flags, and an optional
+// --pr discriminator (docs/multi-pr-contract.md §3).
 type clearGateKong struct {
 	ID   string `arg:"" name:"id"  help:"Initiative ID."`
 	File string `name:"file"       help:"Path to response file (optional)."`
+
+	// Answer is a pointer so that `--answer ""` is refused, not read as a
+	// plain clear.
+	Answer *string `name:"answer" help:"Id of your human's message that answers the gate (cloud run only)."`
 
 	// PR scopes the clear to ONE PR's gate/handoff labels, fixing
 	// agent-teams-ssib.4's over-wipe: without --pr, clearing one PR's gate
@@ -650,6 +655,14 @@ func (c *clearGateKong) Run(ctx *cli.Context) error {
 		if _, err := os.Stat(c.File); err != nil {
 			return cli.Usagef("ateam clear-gate: file not found: %s", c.File)
 		}
+	}
+	// Before any bd write: a refused answer changes nothing.
+	if c.Answer != nil {
+		if err := c.recordAnswer(ctx); err != nil {
+			return err
+		}
+	}
+	if c.File != "" {
 		out, err := ctx.BD.Run("comment", c.ID, "--file="+c.File)
 		if out != "" {
 			fmt.Fprintln(ctx.Stdout, out)
@@ -659,10 +672,17 @@ func (c *clearGateKong) Run(ctx *cli.Context) error {
 		}
 	}
 
-	if c.PR == "" {
-		return c.clearBareLegacy(ctx)
+	clearLabels := c.clearBareLegacy
+	if c.PR != "" {
+		clearLabels = c.clearOnePR
 	}
-	return c.clearOnePR(ctx)
+	if err := clearLabels(ctx); err != nil {
+		return err
+	}
+	if _, inRun := runtools.FromEnv(); inRun && c.Answer == nil {
+		fmt.Fprintln(ctx.Stderr, plainClearHint)
+	}
+	return nil
 }
 
 // clearBareLegacy is the unconditional whole-initiative reset for the

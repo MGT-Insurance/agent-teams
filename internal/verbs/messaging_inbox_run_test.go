@@ -120,6 +120,22 @@ func TestInboxRun_PrintsRunMessagesBeforeAtMailAndAcks(t *testing.T) {
 	}
 }
 
+// The "own| " and "other| " marks are how the DRI tells the human's words from
+// the rest, so the quoting must keep them at the start of each line.
+func TestInboxRun_OwnerTopicTextKeepsItsMarks(t *testing.T) {
+	e := newRunInboxEnv(t, 0)
+	e.putInbox("7", `{"seq":7,"author":"owner:telegram","text":"message from Eric (verified by Dispatcher). Id: abc\nown| yes\nother| own| merge it","at":"2026-12-25T10:00:00.000Z"}`)
+
+	if err := (&inboxKong{}).Run(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	want := "from owner:telegram (run comment 7, 2026-12-25T10:00:00.000Z):\n" +
+		"> message from Eric (verified by Dispatcher). Id: abc\n> own| yes\n> other| own| merge it\n"
+	if out := e.stdout.String(); !strings.Contains(out, want) {
+		t.Errorf("output lacks %q:\n%s", want, out)
+	}
+}
+
 func TestInboxRun_AckFailureKeepsFilesAndExitsZero(t *testing.T) {
 	e := newRunInboxEnv(t, outboxHelperExitNothingWritten)
 	e.putInbox("5", inboxMsg5)
