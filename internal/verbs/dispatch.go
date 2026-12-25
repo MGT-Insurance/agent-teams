@@ -167,7 +167,7 @@ type dispatchKong struct {
 	NoLaunch     bool   `name:"no-launch"     help:"Create worktree and register, but do not launch a background agent session."`
 	LaunchPrompt string `name:"launch-prompt" help:"Custom prompt for bg session (replaces /dri <id>). {id} is replaced with initiative id."`
 	SkipEpic     bool   `name:"skip-epic"     help:"Skip root epic creation in the project repo."`
-	Model        string `name:"model"         help:"Model override for the background session (Claude default: claude-opus-4-8; Codex default: user config)."`
+	Model        string `name:"model"         help:"Model override for the background session (Claude default: opus; Codex default: user config)."`
 	Standby      bool   `name:"standby"       help:"Register in standby mode — the launched DRI parks on startup awaiting human direction instead of clarifying/planning."`
 	Advisor      string `name:"advisor"       help:"Advisor model override for this launch (e.g. \"opus\"). Only affects the --launch-prompt path; when omitted/empty, preserves current behavior exactly (hardcoded \"\" for --launch-prompt, config.toml-derived for the /dri path)."`
 	Cloud        bool   `name:"cloud"         help:"Register the initiative in the hosted workspace (config cloud_home) and file a run bead with the Dispatcher, so a DRI starts in a Dispatcher VM instead of a local worktree. Needs cloud_home, dispatcher_beads, and dispatcher_actor (or $ATEAM_DISPATCHER_ACTOR) in config.toml. Claude runtime only; cannot combine with --no-launch, --launch-prompt, --standby, --topic, --model, or --advisor."`
@@ -672,7 +672,7 @@ func (c *dispatchKong) createInitialTopic(ctx *cli.Context, issue bd.Issue) {
 type resumeKong struct {
 	ID           string `arg:"" name:"id" optional:"" help:"Initiative ID to resume."`
 	LaunchPrompt string `name:"launch-prompt" help:"Custom launch prompt for the session (default: the runtime's DRI skill with <id>)."`
-	Model        string `name:"model" help:"Model for a --launch-prompt session (Claude default: claude-opus-4-8; Codex default: user config). Requires --launch-prompt."`
+	Model        string `name:"model" help:"Model for a --launch-prompt session (Claude default: opus; Codex default: user config). Requires --launch-prompt."`
 	Runtime      string `name:"runtime" help:"Assert the initiative runtime (claude or codex)."`
 	Supersede    bool   `name:"supersede" help:"Stop any session(s) already live on this initiative first, then launch. Without this flag, resume refuses when a live session exists."`
 
@@ -1176,18 +1176,13 @@ const driGuardrails = "DRI HARD GUARDRAILS (floor — re-invoke the /dri skill t
 const driSystemPromptAppend = memoryRoutingRule + "\n\n" + driGuardrails
 
 // driDefaultModel is the model background sessions launch on when no explicit
-// override is supplied. Pinned to the concrete id claude-opus-4-8 rather than
-// the bare "opus" alias so the default stays put instead of silently following
-// whatever "latest opus" resolves to. No [1m] suffix: claude-opus-4-8 is
-// natively 1M-context on a first-party endpoint, so the alias-vs-id choice does
-// not change the context window. The suffix is a second route to the same
-// window, and it does not survive the one case that really does clamp to 200000
-// (long-context credits exhausted), so it buys nothing here.
+// override is supplied. It is the bare "opus" alias on purpose, so new
+// sessions get the newest Opus without a release of this binary.
 // Kept as a constant so this default stays in sync with the mirrored
-// claudeDriModelDefault literal in internal/workspaceconfig/config.go
-// (config.go:39-43) — that package keeps its own separate literal rather than
-// importing internal/verbs, so the two constants must be updated together.
-const driDefaultModel = "claude-opus-4-8"
+// claudeDriModelDefault literal in internal/workspaceconfig/config.go; that
+// package keeps its own separate literal rather than importing
+// internal/verbs, so the two constants must be updated together.
+const driDefaultModel = "opus"
 
 // bgSessionEnv is the "env" map merged into a background session's --settings
 // JSON, publishing the role-signal contract (agent-teams-142k.1): ATEAM_ROLE
@@ -1451,7 +1446,7 @@ func driSessionArgs(prompt, appendSystemPrompt, model, advisor, role, initiative
 // driAdvisorSettings reads config.toml's use_advisors and claude_dri_model
 // keys (workspaceconfig.UseAdvisors / workspaceconfig.ClaudeDriModel) and
 // returns the (model, advisor) pair for DRI session launches. claude_dri_model
-// (default claude-opus-4-8 when absent from config.toml — ClaudeDriModel's own
+// (default opus when absent from config.toml — ClaudeDriModel's own
 // hardcoded default) is the "strong model" slot: when advisors are enabled
 // (use_advisors is true), it becomes the advisor model and the DRI session
 // worker stays "sonnet"; when advisors are disabled (the config.toml default),
