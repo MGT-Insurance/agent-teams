@@ -91,11 +91,34 @@ func TestGateOutbox_ProseAndKinds(t *testing.T) {
 	}
 }
 
+func TestGateOutbox_PRHeader(t *testing.T) {
+	sup := t.TempDir()
+	t.Setenv("DSP_BEAD", "dsp-1")
+	t.Setenv("DSP_SUP", sup)
+	ctx, _ := newCtx(t, []fakeResp{
+		showRespWithPRs(t, "at-3", []string{prURLShepherd}),
+		{stdout: "ok"},
+		showResp(t, "at-3", "human"),
+	})
+	g := &gateKong{ID: "at-3", Kind: "review", PR: prURLShepherd, Decision: "Ship it?", Recommendation: "Yes", Alternative: "No"}
+	if err := g.Run(ctx); err != nil {
+		t.Fatalf("gate: %v", err)
+	}
+	lines := outboxLines(t, sup)
+	if len(lines) != 1 {
+		t.Fatalf("want 1 line, got %d", len(lines))
+	}
+	want := "initiative: at-3\nkind: review\npr: " + prURLShepherd + "\n---\n"
+	if body := decodeMail(t, lines[0])["body"]; !strings.HasPrefix(body, want) {
+		t.Errorf("body = %q, want prefix %q", body, want)
+	}
+}
+
 func TestGateOutbox_Truncation(t *testing.T) {
 	// A 3-byte rune straddles the 8000-rune boundary: rune 8000 is multibyte,
 	// rune 8001 is cut.
 	ask := strings.Repeat("a", 7999) + "€€€"
-	op := newGateMailOp("at-1", "question", ask)
+	op := newGateMailOp("at-1", "question", "", ask)
 	got := strings.TrimPrefix(op.Body, "initiative: at-1\nkind: question\n---\n")
 	if n := utf8.RuneCountInString(got); n != 8000 {
 		t.Errorf("rune count = %d, want 8000", n)
@@ -104,7 +127,7 @@ func TestGateOutbox_Truncation(t *testing.T) {
 		t.Errorf("truncation split a rune or cut wrong place: tail %q", got[len(got)-6:])
 	}
 	short := strings.Repeat("b", 8000)
-	if g := strings.TrimPrefix(newGateMailOp("at-1", "question", short).Body, "initiative: at-1\nkind: question\n---\n"); g != short {
+	if g := strings.TrimPrefix(newGateMailOp("at-1", "question", "", short).Body, "initiative: at-1\nkind: question\n---\n"); g != short {
 		t.Errorf("8000-rune ask must pass unchanged")
 	}
 }

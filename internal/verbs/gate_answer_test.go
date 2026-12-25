@@ -31,11 +31,13 @@ func TestClearGateAnswer_200ClearsAfterTheCall(t *testing.T) {
 		{stdout: "ok"},
 		showResp(t, "at-3", "human", "gate:question"),
 		{stdout: "ok"},
+		showResp(t, "at-3", "human"),
+		{stdout: "ok"}, // label remove human
 	})
 	var bdCallsAtAnswer int
 	srv := answerRun(t, func(w http.ResponseWriter, _ map[string]any) {
 		bdCallsAtAnswer = len(*calls)
-		writeJSON(w, 200, map[string]any{"gate": "dsp-k41", "initiative": "at-3"})
+		writeJSON(w, 200, map[string]any{"gate": "dsp-k41", "pr": nil})
 	})
 
 	if err := (&clearGateKong{ID: "at-3", File: f, Answer: strptr(testMessageID)}).Run(ctx); err != nil {
@@ -49,7 +51,8 @@ func TestClearGateAnswer_200ClearsAfterTheCall(t *testing.T) {
 		t.Errorf("requests = %v", srv.requests)
 	}
 	assertArgs(t, *calls, 0, []string{"comment", "at-3", "--file=" + f})
-	assertArgs(t, *calls, 2, bareClearArgs("at-3"))
+	assertArgs(t, *calls, 2, noPRClearArgs("at-3"))
+	assertArgs(t, *calls, 4, []string{"label", "remove", "at-3", "human"})
 	want := "gate dsp-k41 answered with message " + testMessageID + "; the product owner and the steward are told\n"
 	if !strings.HasPrefix(stdoutOf(ctx), want) {
 		t.Errorf("stdout = %q", stdoutOf(ctx))
@@ -57,6 +60,62 @@ func TestClearGateAnswer_200ClearsAfterTheCall(t *testing.T) {
 	if stderrOf(ctx) != "" {
 		t.Errorf("stderr = %q", stderrOf(ctx))
 	}
+}
+
+// noPRClearArgs is the update for an answered gate that is about no PR.
+func noPRClearArgs(id string) []string {
+	args := []string{"update", id}
+	for _, l := range []string{"gate:review", "gate:question", "gate:live-test-review", "external-review"} {
+		args = append(args, "--remove-label", l)
+	}
+	return args
+}
+
+func TestClearGateAnswer_OnePRLeavesTheOtherGated(t *testing.T) {
+	ctx, calls := newCtx(t, []fakeResp{
+		showRespWithPRs(t, "at-3", []string{prURLShepherd, prURLMidgard}, "human", "gate:review:"+prURLShepherd, "gate:question:"+prURLMidgard),
+		{stdout: "ok"},
+		showResp(t, "at-3", "human", "gate:question:"+prURLMidgard),
+	})
+	srv := answerRun(t, func(w http.ResponseWriter, _ map[string]any) {
+		writeJSON(w, 200, map[string]any{"gate": "dsp-k41", "pr": prURLShepherd})
+	})
+
+	if err := (&clearGateKong{ID: "at-3", PR: prURLShepherd, Answer: strptr(testMessageID)}).Run(ctx); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	if len(srv.requests) != 1 || srv.requests[0]["pr"] != prURLShepherd {
+		t.Errorf("requests = %v", srv.requests)
+	}
+	// No fourth call: "human" stays for the other PR.
+	if len(*calls) != 3 {
+		t.Fatalf("bd calls = %v", *calls)
+	}
+	assertArgs(t, *calls, 1, prClearArgs("at-3", prURLShepherd))
+}
+
+func TestClearGateAnswer_NoPRInReplyLeavesPRGates(t *testing.T) {
+	ctx, calls := newCtx(t, []fakeResp{
+		showResp(t, "at-3", "human", "gate:question", "gate:review:"+prURLShepherd),
+		{stdout: "ok"},
+		showResp(t, "at-3", "human", "gate:review:"+prURLShepherd),
+	})
+	srv := answerRun(t, func(w http.ResponseWriter, _ map[string]any) {
+		writeJSON(w, 200, map[string]any{"gate": "dsp-k41"})
+	})
+
+	if err := (&clearGateKong{ID: "at-3", Answer: strptr(testMessageID)}).Run(ctx); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	if _, sent := srv.requests[0]["pr"]; sent {
+		t.Errorf("pr sent without --pr: %v", srv.requests[0])
+	}
+	if len(*calls) != 3 {
+		t.Fatalf("bd calls = %v", *calls)
+	}
+	assertArgs(t, *calls, 1, noPRClearArgs("at-3"))
 }
 
 func TestClearGateAnswer_RefusalChangesNothing(t *testing.T) {
@@ -118,6 +177,7 @@ func TestClearGateAnswer_UsageErrors(t *testing.T) {
 		"wrong initiative": {ID: "at-other", Answer: strptr(testMessageID)},
 		"bad id":           {ID: "at-3", Answer: strptr("../etc")},
 		"empty id":         {ID: "at-3", Answer: strptr("")},
+		"bad pr":           {ID: "at-3", PR: "12", Answer: strptr(testMessageID)},
 	}
 	for name, cmd := range cases {
 		ctx, calls := newCtx(t, nil)
