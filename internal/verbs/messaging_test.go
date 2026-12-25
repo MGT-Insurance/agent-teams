@@ -1966,6 +1966,9 @@ func (f *fakeMailBD) RunJSON(dst any, args ...string) error {
 			if v, ok := strings.CutPrefix(a, "--labels="); ok {
 				issue.Labels = append(issue.Labels, v)
 			}
+			if v, ok := strings.CutPrefix(a, "--assignee="); ok {
+				issue.Assignee = v
+			}
 		}
 		f.messages[issue.ID] = &issue
 		if out, ok := dst.(*bd.Issue); ok {

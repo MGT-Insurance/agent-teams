@@ -64,7 +64,7 @@ func (c *clearGateKong) recordLocalAnswer(ctx *cli.Context) (*localAnswer, error
 	// A bad setting elsewhere in the config does not unset the owner id.
 	config, _ := ownermsg.LoadConfig(ctx.Home)
 	if config.OwnerID == 0 {
-		return refuse("no owner id is set in %s/telegram/owner-id, so the sender cannot be checked", ctx.Home)
+		return refuse("this session has no owner id, so the sender cannot be checked; the relay and the DRI session both need it: write %s/telegram/owner-id, or set AGENT_TEAMS_TELEGRAM_OWNER_ID for both", ctx.Home)
 	}
 	if record.Sender != config.OwnerID {
 		return refuse("message %s is not from your human", id)
@@ -125,6 +125,22 @@ func (c *clearGateKong) recordLocalAnswer(ctx *cli.Context) (*localAnswer, error
 			return refuse("message %s already answered %s; it cannot answer another question", id, previous.Label)
 		}
 		return a, nil
+	}
+
+	// An edit is a new record of the same message, so what any version of it
+	// answered binds them all.
+	versions, err := ownermsg.Versions(ctx.Home, record.Chat, record.MessageID)
+	if err != nil {
+		return refuse("%v", err)
+	}
+	for _, v := range versions {
+		earlier, err := ownermsg.LoadAnswer(ctx.Home, v.ID)
+		if err != nil {
+			return refuse("%v", err)
+		}
+		if earlier != nil && (len(match) != 1 || match[0].Label != earlier.Label || !match[0].Raised.Equal(earlier.Raised)) {
+			return refuse("another version of this message already answered %s; it cannot answer another question", earlier.Label)
+		}
 	}
 
 	if len(match) != 1 {
@@ -197,7 +213,7 @@ func (c *clearGateKong) sendStewardAnswered(ctx *cli.Context, a *localAnswer) er
 	if a.ask != "" {
 		lines = append(lines, "Question: "+mailHeaderField(a.ask))
 	}
-	for _, line := range strings.Split(mailLineBreaks.Replace(a.record.OwnWords()), "\n") {
+	for _, line := range strings.Split(ownermsg.LineBreaks.Replace(a.record.OwnWords()), "\n") {
 		lines = append(lines, "own| "+line)
 	}
 	lines = append(lines, "Record the ledger verdict (steward-reply steps 3 and 4).")
@@ -215,16 +231,7 @@ func (c *clearGateKong) sendStewardAnswered(ctx *cli.Context, a *localAnswer) er
 	send := c.stewardNote
 	if send == nil {
 		send = func(ctx *cli.Context, file string) error {
-			return (&sendKong{
-				RecipientID:    StewardHandle,
-				File:           file,
-				Sender:         "gate",
-				agentsFunc:     defaultAgentsJSONAll,
-				resumeFunc:     defaultResume,
-				sleeper:        defaultSleeper,
-				doorbellExists: defaultDoorbellExists,
-				respawnFunc:    defaultRespawn,
-			}).Run(ctx)
+			return newLocalSend(StewardHandle, file, "gate", "").Run(ctx)
 		}
 	}
 	return send(ctx, file)

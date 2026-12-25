@@ -18,6 +18,10 @@ import (
 // directInterval is how often the worker retries records that are not sent.
 const directInterval = 30 * time.Second
 
+// directTries is how many failed sends of one record are made before it is
+// handed to the steward.
+const directTries = 5
+
 // directDelivery is the worker's state. The func fields are test seams; nil
 // means the production one.
 type directDelivery struct {
@@ -32,6 +36,11 @@ type directDelivery struct {
 	// fresh holds the records this process saved and has not yet tried to
 	// mail: no mail can exist for them, so none is looked up.
 	fresh map[string]bool
+
+	// Only the worker uses these: failed sends of each record, and the records
+	// whose topic was told that they are stuck.
+	tries map[string]int
+	said  map[string]bool
 }
 
 // dropOnlyDirect reports whether reply is one that only the direct path may
@@ -152,21 +161,106 @@ func (c *relayKong) directPass(ctx *cli.Context, stop <-chan struct{}) {
 		c.direct.mu.Unlock()
 		if err := c.deliver(ctx, r, fresh); err != nil {
 			transport.Logf(ctx.Stderr, 0, "message %s for %s is not sent yet: %v", r.ID, r.Initiative, err)
-			failed[r.Initiative] = true
+			if c.direct.tries == nil {
+				c.direct.tries, c.direct.said = map[string]int{}, map[string]bool{}
+			}
+			c.direct.tries[r.ID]++
+			failed[r.Initiative] = c.direct.tries[r.ID] < directTries || !c.giveUp(ctx, r)
 		}
 	}
+}
+
+// giveUp hands a record that keeps failing to the steward, as a reply relayed
+// without direct topics would have gone, and says so in the topic. It returns
+// false while the record stays to be retried: with no steward to read it, or
+// when that send fails too.
+func (c *relayKong) giveUp(ctx *cli.Context, r ownermsg.Record) bool {
+	say := func(line string) {
+		if err := c.topicLine(ctx, r.Initiative, line); err != nil {
+			transport.Logf(ctx.Stderr, 0, "post to the topic of %s: %v", r.Initiative, err)
+		}
+	}
+	if !hasSteward(ctx) {
+		if !c.direct.said[r.ID] {
+			c.direct.said[r.ID] = true
+			say(fmt.Sprintf("I could not deliver your message to the DRI for %s. I will keep trying.", r.Initiative))
+		}
+		return false
+	}
+	envelope, err := BuildStewardReplyEnvelope(r.Initiative, stewardBody(r))
+	if err == nil {
+		err = c.mailSteward(ctx, r, envelope)
+	}
+	if err != nil {
+		transport.Logf(ctx.Stderr, 0, "message %s for %s could not go to the steward: %v", r.ID, r.Initiative, err)
+		return false
+	}
+	say(fmt.Sprintf("I could not deliver your message to the DRI for %s, so I gave it to the steward.", r.Initiative))
+	return true
+}
+
+// stewardBody is what an envelope to the steward carries for r: the owner's
+// words when that is all there is, else the whole marked text.
+func stewardBody(r ownermsg.Record) string {
+	if words := r.OwnWords(); words != "" && r.What == "" {
+		return words
+	}
+	return ownermsg.Text(r, []ownermsg.Question{}, true)
+}
+
+// mailSteward mails an envelope about r to the steward, under r's dedup key so
+// that a later pass finds it, and writes the sent marker.
+func (c *relayKong) mailSteward(ctx *cli.Context, r ownermsg.Record, envelope string) error {
+	file, err := writeEnvelopeToTemp(envelope)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file)
+	send := c.newDirectSend(StewardHandle, file, ownermsg.DedupKey(r.ID))
+	send.Sender = "human"
+	sendErr := send.Run(ctx)
+	if send.storedID == "" {
+		if sendErr == nil {
+			sendErr = fmt.Errorf("no message was stored")
+		}
+		return sendErr
+	}
+	c.ackForward(ctx, r.Ref)
+	return ownermsg.MarkSent(ctx.Home, r.ID, "")
+}
+
+func (c *relayKong) newDirectSend(recipient, file, dedupKey string) *sendKong {
+	if c.direct.newSend != nil {
+		return c.direct.newSend(recipient, file, dedupKey)
+	}
+	return defaultDirectSend(recipient, file, dedupKey)
+}
+
+func (c *relayKong) topicLine(ctx *cli.Context, id, line string) error {
+	if c.direct.notify != nil {
+		return c.direct.notify(ctx, id, line)
+	}
+	return defaultTopicLine(ctx, id, line)
 }
 
 // deliver mails one record to its initiative and writes its marker, which is
 // last so a crash never repeats the mail. An error means try again.
 func (c *relayKong) deliver(ctx *cli.Context, r ownermsg.Record, fresh bool) error {
+	// The mail of an earlier pass that is still unread: only wake for it.
+	existing := ""
 	if !fresh {
-		mail, read, err := readOwnerMail(ctx, r.ID)
+		mail, err := readOwnerMail(ctx, r.ID)
 		if err != nil {
 			return err
 		}
-		if read {
-			return ownermsg.MarkSent(ctx.Home, r.ID, mail)
+		switch {
+		case mail.ID == "":
+		case mail.Assignee == StewardHandle:
+			return ownermsg.MarkSent(ctx.Home, r.ID, "")
+		case mail.Status == "closed":
+			return ownermsg.MarkSent(ctx.Home, r.ID, mail.ID)
+		default:
+			existing = mail.ID
 		}
 	}
 
@@ -186,11 +280,8 @@ func (c *relayKong) deliver(ctx *cli.Context, r ownermsg.Record, fresh bool) err
 	}
 	defer os.Remove(file)
 
-	newSend := c.direct.newSend
-	if newSend == nil {
-		newSend = defaultDirectSend
-	}
-	send := newSend(r.Initiative, file, ownermsg.DedupKey(r.ID))
+	send := c.newDirectSend(r.Initiative, file, ownermsg.DedupKey(r.ID))
+	send.existingID = existing
 	sendErr := send.Run(ctx)
 	if send.storedID == "" {
 		if sendErr == nil {
@@ -209,36 +300,33 @@ func (c *relayKong) deliver(ctx *cli.Context, r ownermsg.Record, fresh bool) err
 	return ownermsg.MarkSent(ctx.Home, r.ID, send.storedID)
 }
 
-// readOwnerMail looks for the mail of record id among open and closed ones.
-// read is true when there is one and the recipient has already read it.
-func readOwnerMail(ctx *cli.Context, id string) (mail string, read bool, err error) {
+// readOwnerMail looks for the mail of record id among open and closed ones,
+// and returns the zero Issue when there is none. One the steward was given wins,
+// then an unread one.
+func readOwnerMail(ctx *cli.Context, id string) (bd.Issue, error) {
 	var messages []bd.Issue
 	if err := ctx.BD.RunJSON(&messages, "list", "--include-infra", "--all", "--label=dedup:"+ownermsg.DedupKey(id), "--json"); err != nil {
-		return "", false, fmt.Errorf("look up its mail: %w", err)
+		return bd.Issue{}, fmt.Errorf("look up its mail: %w", err)
 	}
+	var found bd.Issue
 	for _, m := range filterMessageType(messages) {
-		if m.Status != "closed" {
-			return m.ID, false, nil
+		if m.Assignee == StewardHandle {
+			return m, nil
 		}
-		mail, read = m.ID, true
+		if found.ID == "" || m.Status != "closed" {
+			found = m
+		}
 	}
-	return mail, read, nil
+	return found, nil
 }
 
 // deliverClosed hands a message for a closed initiative to the steward.
 func (c *relayKong) deliverClosed(ctx *cli.Context, r ownermsg.Record) error {
-	body := r.OwnWords()
-	if body == "" || r.What != "" {
-		body = ownermsg.Text(r, []ownermsg.Question{}, true)
-	}
-	envelope, err := BuildStewardClosedInitiativeEnvelope(r.Initiative, body)
+	envelope, err := BuildStewardClosedInitiativeEnvelope(r.Initiative, stewardBody(r))
 	if err != nil {
 		return err
 	}
-	if _, err := c.sendEnvelopeToSteward(ctx, r.Ref, envelope, fmt.Sprintf("closed initiative %s", r.Initiative)); err != nil {
-		return err
-	}
-	return ownermsg.MarkSent(ctx.Home, r.ID, "")
+	return c.mailSteward(ctx, r, envelope)
 }
 
 // reportNotWoken tells the steward and the topic that the message waits in the
@@ -257,29 +345,14 @@ func (c *relayKong) reportNotWoken(ctx *cli.Context, id, reason string, steward 
 			line += " I told the steward."
 		}
 	}
-	notify := c.direct.notify
-	if notify == nil {
-		notify = defaultTopicLine
-	}
-	if err := notify(ctx, id, line); err != nil {
+	if err := c.topicLine(ctx, id, line); err != nil {
 		transport.Logf(ctx.Stderr, 0, "post to the topic of %s: %v", id, err)
 	}
 }
 
-// defaultDirectSend is the in-process `ateam mail send` of an owner message,
-// wired as notifyToSteward wires its own.
+// defaultDirectSend is the in-process `ateam mail send` of an owner message.
 func defaultDirectSend(id, file, dedupKey string) *sendKong {
-	return &sendKong{
-		RecipientID:    id,
-		File:           file,
-		Sender:         ownermsg.MailSender,
-		DedupKey:       dedupKey,
-		agentsFunc:     defaultAgentsJSONAll,
-		resumeFunc:     defaultResume,
-		sleeper:        defaultSleeper,
-		doorbellExists: defaultDoorbellExists,
-		respawnFunc:    defaultRespawn,
-	}
+	return newLocalSend(id, file, ownermsg.MailSender, dedupKey)
 }
 
 // defaultTopicLine posts line in the initiative's topic through notifyKong, so

@@ -638,7 +638,6 @@ func (c *gateKong) recordGateTime(ctx *cli.Context, label string, raised time.Ti
 		ask, _, _ = strings.Cut(strings.TrimSpace(string(note)), "\n")
 	}
 	question := ownermsg.Question{Label: label, Ask: strings.TrimSpace(ask), Raised: raised}
-	question.Kind, question.PR, _ = strings.Cut(strings.TrimPrefix(label, "gate:"), ":")
 	if err := ownermsg.RecordGate(ctx.Home, c.ID, question); err != nil {
 		fmt.Fprintf(ctx.Stderr, "ateam gate: warning: could not record when the gate was raised (gate still recorded): %v\n", err)
 	}

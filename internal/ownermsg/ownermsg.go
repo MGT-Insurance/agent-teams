@@ -226,14 +226,23 @@ func Used(home string) bool {
 	return err == nil
 }
 
+// Versions is every recorded version of one message, in no order.
+func Versions(home, chat string, messageID int) ([]Record, error) {
+	all, err := records(home)
+	var out []Record
+	for _, r := range all {
+		if r.Chat == chat && r.MessageID == messageID {
+			out = append(out, r)
+		}
+	}
+	return out, err
+}
+
 // Latest is the newest recorded version of one message, or nil.
 func Latest(home, chat string, messageID int) (*Record, error) {
-	all, err := records(home)
+	versions, err := Versions(home, chat, messageID)
 	var latest *Record
-	for _, r := range all {
-		if r.Chat != chat || r.MessageID != messageID {
-			continue
-		}
+	for _, r := range versions {
 		if latest == nil || r.VersionAt.After(latest.VersionAt) ||
 			(r.VersionAt.Equal(latest.VersionAt) && r.UpdateID > latest.UpdateID) {
 			latest = &r
@@ -281,6 +290,23 @@ func MarkSent(home, id, mail string) error {
 		return err
 	}
 	return replaceJSON(path, sentMarker{At: time.Now().UTC(), Mail: mail})
+}
+
+// SentMail is the mail named by a record's sent marker. sent is false when
+// there is no marker yet; the mail is "" when the message went to the steward.
+func SentMail(home, id string) (mail string, sent bool, err error) {
+	path, err := recordPath(home, id, ".sent.json")
+	if err != nil {
+		return "", false, err
+	}
+	var marker sentMarker
+	if err := readJSON(path, &marker); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return "", false, nil
+		}
+		return "", false, err
+	}
+	return marker.Mail, true, nil
 }
 
 // Answer says which question a message answered and which follow-ups are done.

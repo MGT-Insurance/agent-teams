@@ -87,6 +87,9 @@ type sendKong struct {
 	// stored, notWoken when the recipient could not be started or woken.
 	storedID string `kong:"-"`
 	notWoken string `kong:"-"`
+	// existingID, when set, is a message already stored: nothing is looked up
+	// or created, only delivery runs.
+	existingID string `kong:"-"`
 }
 
 // Validate enforces the resume-flag pairing (mirrors resumeKong.Validate).
@@ -303,6 +306,7 @@ func (c *sendKong) Run(ctx *cli.Context) error {
 
 	sessions, agentsErr := c.agentsFunc()
 	if agentsErr != nil {
+		c.notWoken = fmt.Sprintf("the live sessions could not be read: %v", agentsErr)
 		fmt.Fprintf(ctx.Stdout, "note: could not query live sessions (%v); message delivered via doorbell\n", agentsErr)
 		return nil
 	}
@@ -361,6 +365,9 @@ func (c *sendKong) Run(ctx *cli.Context) error {
 	// (agent-teams-c4i9.20.29). Skip the deaf probe and respawn; the doorbell
 	// stays and the watcher or the next turn delivers.
 	if _, hosted := bd.HostedServer(ctx.Home); hosted {
+		if entry.PID == nil {
+			c.notWoken = "its session is listed but not running"
+		}
 		fmt.Fprintf(ctx.Stdout, "hosted workspace; doorbell will be picked up by the recipient's watcher\n")
 		return nil
 	}
@@ -516,6 +523,9 @@ func resolvePeerRunBead(ctx *cli.Context, id string) (bd.Issue, error, error) {
 // follow it. On a hosted workspace send errors for a recipient with no
 // where: host line (F7).
 func (c *sendKong) createOrDedupMessage(ctx *cli.Context, sender, toHost string) (string, bool, error) {
+	if c.existingID != "" {
+		return c.existingID, true, nil
+	}
 	if existingID, hit, err := openMailWithDedupKey(ctx, c.RecipientID, c.DedupKey); err != nil {
 		return "", false, fmt.Errorf("ateam send: dedup lookup: %w", err)
 	} else if hit {

@@ -32,13 +32,13 @@ echo off > ~/.agent-teams/telegram/direct-topics   # off
 rm ~/.agent-teams/telegram/direct-topics           # on again
 ```
 
-The environment variables `AGENT_TEAMS_TELEGRAM_OWNER_ID` and `AGENT_TEAMS_TELEGRAM_DIRECT_TOPICS` win over the files. A value other than `on` or `off` counts as off. A bad owner id counts as not set.
+The environment variables `AGENT_TEAMS_TELEGRAM_OWNER_ID` and `AGENT_TEAMS_TELEGRAM_DIRECT_TOPICS` win over the files. A value other than `on` or `off` counts as off. A bad owner id counts as not set. `clear-gate --answer` checks the owner id too, so if you set it only by environment, set it for the relay and for the DRI sessions.
 
 The paths on this page assume the default workspace; use `$AGENT_TEAMS_HOME` if you set it.
 
 ## What you see
 
-The relay reacts with 👀 once it has put your message in the DRI's mailbox. A stopped DRI is started. If it cannot be started (a failed resume, a disabled repo), the message waits in its mailbox, the topic says so, and the Steward is told. If the initiative closes before the message is mailed, it goes to the Steward instead. `ateam close` refuses while one of your messages is unread.
+The relay reacts with 👀 once it has put your message in the DRI's mailbox. A stopped DRI is started. If it cannot be started (a failed resume, a disabled repo, a session list that cannot be read, or on a hosted workspace a session that is listed but not running), the message waits in its mailbox, the topic says so, and the Steward is told. If the message cannot be mailed after a few tries, it goes to the Steward instead and the topic says so; with no Steward the relay keeps trying. If the initiative closes before the message is mailed, it goes to the Steward instead. `ateam close` refuses while one of your messages is unread.
 
 ## Answering a question
 
@@ -71,7 +71,8 @@ Sent records are removed after 30 days, when the relay starts.
 ## Limits
 
 - **A process running as you on the laptop can fake this mail** by writing the record file itself. That is also true without this feature.
+- "Sent after the question was raised" compares Telegram's clock with the laptop's. A slow laptop clock lets a message sent just before the question pass.
 - Telegram keeps updates for 24 hours. A relay that is down longer loses them.
 - If beads cannot be read when a message arrives, it takes the unrouted path, and a machine that is not the fallback responder drops it. Kinds other than text, photo and file are dropped then.
 - A DRI waiting on a dialog in its own terminal reads your message only after the dialog is answered.
-- While the mail store is down the relay retries. The only sign in the topic is the missing 👀.
+- While the mail store is down the relay retries. The only sign in the topic is the missing 👀, and with no Steward one line after a few tries.

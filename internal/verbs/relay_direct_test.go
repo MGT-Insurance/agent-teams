@@ -278,12 +278,22 @@ func TestRelayDirect_ClosedBeforeMailing(t *testing.T) {
 	r := newDirectRig(t)
 	r.handle(t, ownerReply(1, "yes"))
 	r.mail.recipient.Status = "closed"
-	r.pass()
-	if len(r.steward.bodies) != 1 || len(r.mail.messages) != 0 || len(r.unsent(t)) != 0 {
-		t.Fatal(r.steward.bodies, r.mail.messages)
+	var body string
+	base := r.c.direct.newSend
+	r.c.direct.newSend = func(id, file, key string) *sendKong {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body = string(data)
+		return base(id, file, key)
 	}
-	if env, ok := ParseStewardClosedInitiativeEnvelope(r.steward.bodies[0]); !ok || env.Body != "yes" {
-		t.Fatal(r.steward.bodies[0])
+	r.pass()
+	if len(mailFor(r.mail, StewardHandle)) != 1 || len(r.mail.messages) != 1 || len(r.unsent(t)) != 0 {
+		t.Fatal(r.mail.messages)
+	}
+	if env, ok := ParseStewardClosedInitiativeEnvelope(body); !ok || env.Body != "yes" {
+		t.Fatal(body)
 	}
 }
 
