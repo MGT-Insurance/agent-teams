@@ -1,0 +1,294 @@
+// Direct topics: a message of the owner's in a work initiative's topic is
+// recorded by the relay's handler and mailed to the initiative by one worker.
+package verbs
+
+import (
+	"fmt"
+	"os"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/mgt-insurance/agent-teams/internal/bd"
+	"github.com/mgt-insurance/agent-teams/internal/cli"
+	"github.com/mgt-insurance/agent-teams/internal/ownermsg"
+	"github.com/mgt-insurance/agent-teams/internal/transport"
+)
+
+// directInterval is how often the worker retries records that are not sent.
+const directInterval = 30 * time.Second
+
+// directDelivery is the worker's state. The func fields are test seams; nil
+// means the production one.
+type directDelivery struct {
+	newSend  func(id, file, dedupKey string) *sendKong
+	notify   func(ctx *cli.Context, id, line string) error
+	hungWake hungWakeSendFunc
+
+	// wake tells the worker a record was saved. Nil outside Run.
+	wake chan struct{}
+
+	mu sync.Mutex
+	// fresh holds the records this process saved and has not yet tried to
+	// mail: no mail can exist for them, so none is looked up.
+	fresh map[string]bool
+}
+
+// dropOnlyDirect reports whether reply is one that only the direct path may
+// deliver. Every other path asks, and drops it.
+func dropOnlyDirect(ctx *cli.Context, reply transport.Reply) bool {
+	if reply.OnlyDirect {
+		transport.Logf(ctx.Stderr, 2, "dropping an edit or a kind that only direct topics deliver (thread %q)", reply.ThreadRef)
+	}
+	return reply.OnlyDirect
+}
+
+// takeDirect records reply.Owner for initiative id. It returns true when
+// nothing else is to be done with the reply, and false when the record could
+// not be written.
+func (c *relayKong) takeDirect(ctx *cli.Context, id string, reply transport.Reply) bool {
+	m := *reply.Owner
+	if m.Edited {
+		previous, err := ownermsg.Latest(ctx.Home, m.Chat, m.MessageID)
+		if err != nil {
+			transport.Logf(ctx.Stderr, 2, "read earlier versions of the message: %v", err)
+		}
+		if previous != nil && sameContent(previous.Message, m) {
+			transport.Logf(ctx.Stderr, 2, "dropping an edit that changes nothing (%s)", id)
+			return true
+		}
+	}
+
+	record := ownermsg.Record{
+		ID:         ownermsg.NewID(m.Chat, m.MessageID, m.UpdateID),
+		Initiative: id,
+		Ref:        reply.MessageRef,
+		Message:    m,
+	}
+	created, err := ownermsg.Save(ctx.Home, record)
+	if err != nil {
+		transport.Logf(ctx.Stderr, 2, "could not record the owner's message for %s: %v — not sending it directly", id, err)
+		return false
+	}
+	if !created {
+		transport.Logf(ctx.Stderr, 2, "message %s is already recorded", record.ID)
+		return true
+	}
+	c.direct.mu.Lock()
+	if c.direct.fresh == nil {
+		c.direct.fresh = map[string]bool{}
+	}
+	c.direct.fresh[record.ID] = true
+	c.direct.mu.Unlock()
+	select {
+	case c.direct.wake <- struct{}{}:
+	default:
+	}
+	transport.Logf(ctx.Stderr, 2, "recorded the owner's message %s for %s", record.ID, id)
+	return true
+}
+
+// sameContent reports whether b says nothing a did not: Telegram sends an edit
+// for a link preview too. What is left out, being the edit wording in an edit.
+func sameContent(a, b ownermsg.Message) bool {
+	reply := func(m ownermsg.Message) string {
+		if m.ReplyTo == nil {
+			return ""
+		}
+		return *m.ReplyTo
+	}
+	return a.Text == b.Text && a.Forwarded == b.Forwarded && reply(a) == reply(b) &&
+		slices.Equal(a.Other, b.Other) && a.FileKey == b.FileKey
+}
+
+// startDirect prunes old records and starts the worker. The returned func
+// stops it and waits for it.
+func (c *relayKong) startDirect(ctx *cli.Context) func() {
+	if err := ownermsg.Prune(ctx.Home); err != nil {
+		transport.Logf(ctx.Stderr, 0, "prune owner messages: %v", err)
+	}
+	c.direct.wake = make(chan struct{}, 1)
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(directInterval)
+		defer ticker.Stop()
+		for {
+			c.directPass(ctx, stop)
+			select {
+			case <-stop:
+				return
+			case <-c.direct.wake:
+			case <-ticker.C:
+			}
+		}
+	}()
+	return func() {
+		close(stop)
+		<-done
+	}
+}
+
+// directPass mails every record that has no sent marker, oldest first. After a
+// failure it leaves that initiative's later records, so they stay in order.
+func (c *relayKong) directPass(ctx *cli.Context, stop <-chan struct{}) {
+	records, err := ownermsg.Unsent(ctx.Home)
+	if err != nil {
+		transport.Logf(ctx.Stderr, 0, "read owner messages: %v", err)
+	}
+	failed := map[string]bool{}
+	for _, r := range records {
+		select {
+		case <-stop:
+			return
+		default:
+		}
+		if failed[r.Initiative] {
+			continue
+		}
+		c.direct.mu.Lock()
+		fresh := c.direct.fresh[r.ID]
+		delete(c.direct.fresh, r.ID)
+		c.direct.mu.Unlock()
+		if err := c.deliver(ctx, r, fresh); err != nil {
+			transport.Logf(ctx.Stderr, 0, "message %s for %s is not sent yet: %v", r.ID, r.Initiative, err)
+			failed[r.Initiative] = true
+		}
+	}
+}
+
+// deliver mails one record to its initiative and writes its marker, which is
+// last so a crash never repeats the mail. An error means try again.
+func (c *relayKong) deliver(ctx *cli.Context, r ownermsg.Record, fresh bool) error {
+	if !fresh {
+		mail, read, err := readOwnerMail(ctx, r.ID)
+		if err != nil {
+			return err
+		}
+		if read {
+			return ownermsg.MarkSent(ctx.Home, r.ID, mail)
+		}
+	}
+
+	issue, err := bd.ShowIssue(ctx.BD, r.Initiative)
+	if err != nil {
+		return fmt.Errorf("look up the initiative: %w", err)
+	}
+	if issue.Status == "closed" {
+		return c.deliverClosed(ctx, r)
+	}
+
+	steward := hasSteward(ctx)
+	text := ownermsg.Text(r, ownermsg.Open(ctx.Home, r.Initiative, issue.Labels), steward)
+	file, err := writeEnvelopeToTemp(text)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file)
+
+	newSend := c.direct.newSend
+	if newSend == nil {
+		newSend = defaultDirectSend
+	}
+	send := newSend(r.Initiative, file, ownermsg.DedupKey(r.ID))
+	sendErr := send.Run(ctx)
+	if send.storedID == "" {
+		if sendErr == nil {
+			sendErr = fmt.Errorf("no message was stored")
+		}
+		return sendErr
+	}
+	if sendErr != nil {
+		transport.Logf(ctx.Stderr, 0, "message %s is stored for %s: %v", r.ID, r.Initiative, sendErr)
+	}
+
+	c.ackForward(ctx, r.Ref)
+	if send.notWoken != "" {
+		c.reportNotWoken(ctx, r.Initiative, send.notWoken, steward)
+	}
+	return ownermsg.MarkSent(ctx.Home, r.ID, send.storedID)
+}
+
+// readOwnerMail looks for the mail of record id among open and closed ones.
+// read is true when there is one and the recipient has already read it.
+func readOwnerMail(ctx *cli.Context, id string) (mail string, read bool, err error) {
+	var messages []bd.Issue
+	if err := ctx.BD.RunJSON(&messages, "list", "--include-infra", "--all", "--label=dedup:"+ownermsg.DedupKey(id), "--json"); err != nil {
+		return "", false, fmt.Errorf("look up its mail: %w", err)
+	}
+	for _, m := range filterMessageType(messages) {
+		if m.Status != "closed" {
+			return m.ID, false, nil
+		}
+		mail, read = m.ID, true
+	}
+	return mail, read, nil
+}
+
+// deliverClosed hands a message for a closed initiative to the steward.
+func (c *relayKong) deliverClosed(ctx *cli.Context, r ownermsg.Record) error {
+	body := r.OwnWords()
+	if body == "" || r.What != "" {
+		body = ownermsg.Text(r, []ownermsg.Question{}, true)
+	}
+	envelope, err := BuildStewardClosedInitiativeEnvelope(r.Initiative, body)
+	if err != nil {
+		return err
+	}
+	if _, err := c.sendEnvelopeToSteward(ctx, r.Ref, envelope, fmt.Sprintf("closed initiative %s", r.Initiative)); err != nil {
+		return err
+	}
+	return ownermsg.MarkSent(ctx.Home, r.ID, "")
+}
+
+// reportNotWoken tells the steward and the topic that the message waits in the
+// inbox. A failure of either is only logged: the mail is stored.
+func (c *relayKong) reportNotWoken(ctx *cli.Context, id, reason string, steward bool) {
+	line := fmt.Sprintf("I could not start the DRI for %s, so your message waits in its inbox.", id)
+	if steward {
+		wake := c.direct.hungWake
+		if wake == nil {
+			wake = defaultHungWakeSend
+		}
+		body := fmt.Sprintf("The relay could not start the DRI for %s (%s). A message from your human waits in its inbox; there is nothing to relay.", id, mailHeaderField(reason))
+		if err := sendHungWakeEnvelope(ctx, wake, id, body); err != nil {
+			transport.Logf(ctx.Stderr, 0, "tell the steward that %s could not be started: %v", id, err)
+		} else {
+			line += " I told the steward."
+		}
+	}
+	notify := c.direct.notify
+	if notify == nil {
+		notify = defaultTopicLine
+	}
+	if err := notify(ctx, id, line); err != nil {
+		transport.Logf(ctx.Stderr, 0, "post to the topic of %s: %v", id, err)
+	}
+}
+
+// defaultDirectSend is the in-process `ateam mail send` of an owner message,
+// wired as notifyToSteward wires its own.
+func defaultDirectSend(id, file, dedupKey string) *sendKong {
+	return &sendKong{
+		RecipientID:    id,
+		File:           file,
+		Sender:         ownermsg.MailSender,
+		DedupKey:       dedupKey,
+		agentsFunc:     defaultAgentsJSONAll,
+		resumeFunc:     defaultResume,
+		sleeper:        defaultSleeper,
+		doorbellExists: defaultDoorbellExists,
+		respawnFunc:    defaultRespawn,
+	}
+}
+
+// defaultTopicLine posts line in the initiative's topic through notifyKong, so
+// there is no new send site.
+func defaultTopicLine(ctx *cli.Context, id, line string) error {
+	file, err := writeEnvelopeToTemp(line)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file)
+	return (&notifyKong{ID: id, File: file, transportFor: transport.For, labelAdd: defaultLabelAdd}).Run(ctx)
+}

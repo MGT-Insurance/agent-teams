@@ -208,6 +208,10 @@ type relayKong struct {
 	// bridgeRun runs the cloud bridge follower until run is cancelled. Nil
 	// means runBridgeUntil.
 	bridgeRun relayBridgeFunc `kong:"-"`
+
+	// direct delivers the owner's recorded messages (relay_direct.go). The
+	// zero value uses the production senders.
+	direct directDelivery `kong:"-"`
 }
 
 // relayBridgeFunc runs the cloud bridge follower until run is cancelled.
@@ -295,6 +299,8 @@ func (c *relayKong) Run(ctx *cli.Context) error {
 		<-done
 	}()
 
+	defer c.startDirect(ctx)()
+
 	if bridgeOn {
 		bridgeCtx, bridgeCancel := context.WithCancel(context.Background())
 		bridgeDone := make(chan struct{})
@@ -378,6 +384,9 @@ func (c *relayKong) handleReply(ctx *cli.Context, reply transport.Reply) error {
 	//     "@eric"): existing fallback-responder steward-unrouted behavior,
 	//     unchanged.
 	if reply.ThreadRef == "" {
+		if dropOnlyDirect(ctx, reply) {
+			return nil
+		}
 		// Direct is deliberately NOT gated on isFallbackResponder, unlike
 		// rule 3 below. Rule 3 is gated because a non-topic GROUP message is
 		// delivered to every machine's relay in the shared forum, so exactly
@@ -425,6 +434,9 @@ func (c *relayKong) handleReply(ctx *cli.Context, reply transport.Reply) error {
 	if err != nil {
 		transport.Logf(ctx.Stderr, 2, "read steward briefing thread ref: %v", err)
 	} else if briefingRef != "" && reply.ThreadRef == briefingRef {
+		if dropOnlyDirect(ctx, reply) {
+			return nil
+		}
 		return c.handleBriefingReply(ctx, reply)
 	}
 
@@ -445,6 +457,9 @@ func (c *relayKong) handleReply(ctx *cli.Context, reply transport.Reply) error {
 	if err != nil {
 		transport.Logf(ctx.Stderr, 2, "read steward reviews thread ref: %v", err)
 	} else if reviewsRef != "" && reply.ThreadRef == reviewsRef {
+		if dropOnlyDirect(ctx, reply) {
+			return nil
+		}
 		return c.handleReviewsReply(ctx, reply)
 	}
 
@@ -508,6 +523,10 @@ func (c *relayKong) handleReply(ctx *cli.Context, reply transport.Reply) error {
 				return nil
 			}
 
+			if dropOnlyDirect(ctx, reply) {
+				return nil
+			}
+
 			// A successful zero-OPEN result may still be tied to exactly one
 			// CLOSED initiative. Unlike the fallback responder, this machine
 			// does not freshen first; it checks the closed safety net before
@@ -538,6 +557,9 @@ func (c *relayKong) handleReply(ctx *cli.Context, reply transport.Reply) error {
 	}
 
 	if untied {
+		if dropOnlyDirect(ctx, reply) {
+			return nil
+		}
 		if queryErr != nil {
 			c.sendUnroutedToSteward(ctx, reply.MessageRef, reply.ThreadRef, fmt.Sprintf("bd query error: %v", queryErr), reply.Text)
 			return nil
@@ -569,6 +591,9 @@ func (c *relayKong) handleReply(ctx *cli.Context, reply transport.Reply) error {
 			transport.Logf(ctx.Stderr, 2, "not fallback responder — skipping ambiguous reply (thread %q)", reply.ThreadRef)
 			return nil
 		}
+		if dropOnlyDirect(ctx, reply) {
+			return nil
+		}
 		reason := fmt.Sprintf("ambiguous: %d open initiatives", len(open))
 		transport.Logf(ctx.Stderr, 2, "ambiguous: %d open initiatives carry label %q — skipping", len(open), label)
 		c.sendUnroutedToSteward(ctx, reply.MessageRef, reply.ThreadRef, reason, reply.Text)
@@ -578,12 +603,32 @@ func (c *relayKong) handleReply(ctx *cli.Context, reply transport.Reply) error {
 	// A reply in a local PO's own topic goes straight to that PO, never
 	// through the steward (internal/po/doc.go section 9 item 4).
 	if area, _, ok := initiative.PO(open[0]); ok {
+		if dropOnlyDirect(ctx, reply) {
+			return nil
+		}
 		transport.Logf(ctx.Stderr, 2, "routed to PO %s (%s)", area, open[0].ID)
 		c.handlePOReply(ctx, reply, area)
 		return nil
 	}
 
 	id := open[0].ID
+
+	// A work initiative's topic is where direct topics apply. A review
+	// initiative's keeps the steward path.
+	if _, review := initiative.ReviewPRURL(open[0]); !review {
+		if reply.NotOwner != "" && !reply.OnlyDirect {
+			reason := fmt.Sprintf("not from the owner: %s in the topic of %s; this answers no question", reply.NotOwner, id)
+			transport.Logf(ctx.Stderr, 2, "%s", reason)
+			c.sendUnroutedToSteward(ctx, reply.MessageRef, reply.ThreadRef, reason, reply.Text)
+			return nil
+		}
+		if reply.Owner != nil && c.takeDirect(ctx, id, reply) {
+			return nil
+		}
+	}
+	if dropOnlyDirect(ctx, reply) {
+		return nil
+	}
 
 	// REQUIRED #4: the explicit resolution-outcome line — the gap that let
 	// the original bug hide. Every OTHER terminal branch of handleReply

@@ -142,6 +142,9 @@ func (m Message) OwnWords() string {
 type Record struct {
 	ID         string `json:"id"`
 	Initiative string `json:"initiative"`
+	// Ref is the transport's opaque handle of the message, kept so the relay
+	// can still react to it after a restart.
+	Ref string `json:"ref,omitempty"`
 	Message
 }
 
