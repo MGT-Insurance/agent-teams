@@ -220,6 +220,12 @@ func records(home string) ([]Record, error) {
 	return out, errors.Join(errs...)
 }
 
+// Used reports whether the relay has ever recorded a message here.
+func Used(home string) bool {
+	_, err := os.Stat(recordDir(home))
+	return err == nil
+}
+
 // Latest is the newest recorded version of one message, or nil.
 func Latest(home, chat string, messageID int) (*Record, error) {
 	all, err := records(home)

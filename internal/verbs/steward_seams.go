@@ -382,6 +382,41 @@ func ParseStewardReplyEnvelope(text string) (StewardReplyEnvelope, bool) {
 	return StewardReplyEnvelope{InitiativeID: idPart, Body: body}, true
 }
 
+// ── Answered→Steward envelope ────────────────────────────────────────────────
+//
+// On a laptop the owner's message goes straight to the DRI, so the Steward
+// only hears that a question was answered, to record its ledger verdict.
+
+const stewardAnsweredOpenPrefix = "<<<steward-answered initiative:"
+
+// BuildStewardAnsweredEnvelope renders:
+//
+//	<<<steward-answered initiative:<id>>>>
+//	<body>
+//	>>>
+func BuildStewardAnsweredEnvelope(initiativeID, body string) (string, error) {
+	if initiativeID == "" {
+		return "", fmt.Errorf("steward answered envelope: initiative id is empty")
+	}
+	return stewardAnsweredOpenPrefix + initiativeID + stewardEnvelopeClose + "\n" + body + "\n" + stewardEnvelopeClose, nil
+}
+
+// ParseStewardAnsweredEnvelope parses an envelope produced by
+// BuildStewardAnsweredEnvelope.
+func ParseStewardAnsweredEnvelope(text string) (initiativeID, body string, ok bool) {
+	header, rest, found := strings.Cut(text, "\n")
+	idPart, prefixed := strings.CutPrefix(header, stewardAnsweredOpenPrefix)
+	if !found || !prefixed {
+		return "", "", false
+	}
+	initiativeID, closed := strings.CutSuffix(idPart, stewardEnvelopeClose)
+	body, ended := strings.CutSuffix(rest, "\n"+stewardEnvelopeClose)
+	if !closed || !ended || initiativeID == "" {
+		return "", "", false
+	}
+	return initiativeID, body, true
+}
+
 // ── Hung-wake→Steward envelope ───────────────────────────────────────────────
 //
 // agent-teams-6rru.16: the relay's hung-tick escalation ladder
