@@ -388,7 +388,7 @@ The plugin's slash commands wrap these `ateam` verbs; agents and the DRI also ca
 | `handoff` | DRI / human | hand an initiative off to external review (see [Lifecycle](#concepts)) |
 | `list`, `show`, `human-list` | human / agent | inspect open initiatives and parked gates |
 | `register`, `gate`, `clear-gate`, `note`, `close` | DRI | initiative lifecycle |
-| `mail send`, `mail inbox`, `mail list`, `mail close`, `mail purge` | agent / human | cross-session mail (see [Cross-session messaging](#cross-session-messaging)) |
+| `mail send`, `mail inbox`, `mail file`, `mail list`, `mail close`, `mail purge` | agent / human | cross-session mail (see [Cross-session messaging](#cross-session-messaging)) |
 | `learn`, `learnings`, `recall`, `forget`, `applied` | role agents | role-memory read and write |
 | `instructions` | role agents | read a role's machine-local instructions file (see [Machine-local instructions](#machine-local-instructions)) |
 | `condense`, `fresh-drain`, `condense-check` | DRI / human | role-memory curation (`condense-check` is read-only: it reports the per-role fire/skip verdict) |

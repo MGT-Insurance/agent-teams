@@ -27,6 +27,7 @@ import (
 	"github.com/mgt-insurance/agent-teams/internal/cli"
 	"github.com/mgt-insurance/agent-teams/internal/cost"
 	"github.com/mgt-insurance/agent-teams/internal/initiative"
+	"github.com/mgt-insurance/agent-teams/internal/runtools"
 	"github.com/mgt-insurance/agent-teams/internal/sentlog"
 	"github.com/mgt-insurance/agent-teams/internal/transport"
 	"github.com/mgt-insurance/agent-teams/internal/workspace"
@@ -567,7 +568,7 @@ func (c *gateKong) Run(ctx *cli.Context) error {
 			})
 		}
 		askText = prependScreenshotLines(askText, uiBeads)
-		if err := appendOutboxOp(newGateMailOp(c.ID, c.Kind, askText)); err != nil {
+		if err := appendOutboxOp(newGateMailOp(c.ID, c.Kind, pr, askText)); err != nil {
 			fmt.Fprintf(ctx.Stderr, "ateam gate: warning: outbox mail failed (gate still recorded): %v\n", err)
 		}
 	}
@@ -621,11 +622,15 @@ func (c *gateKong) Run(ctx *cli.Context) error {
 // ── clear-gate ────────────────────────────────────────────────────────────────
 
 // clearGateKong is the kong-converted form of clear-gate.
-// Takes a positional <id>, an optional --file flag, and an optional --pr
-// discriminator (docs/multi-pr-contract.md §3).
+// Takes a positional <id>, optional --file and --answer flags, and an optional
+// --pr discriminator (docs/multi-pr-contract.md §3).
 type clearGateKong struct {
 	ID   string `arg:"" name:"id"  help:"Initiative ID."`
 	File string `name:"file"       help:"Path to response file (optional)."`
+
+	// Answer is a pointer so that `--answer ""` is refused, not read as a
+	// plain clear.
+	Answer *string `name:"answer" help:"Id of your human's message that answers the gate (cloud run only)."`
 
 	// PR scopes the clear to ONE PR's gate/handoff labels, fixing
 	// agent-teams-ssib.4's over-wipe: without --pr, clearing one PR's gate
@@ -635,7 +640,7 @@ type clearGateKong struct {
 	// §9's H -> U / R -> U transitions still get exactly the unconditional
 	// clear they depend on; --pr is surgical (one PR only), bare is total
 	// (every PR).
-	PR string `name:"pr" help:"Full PR URL to scope the clear to one PR's gate; omitted clears every gate/handoff label on the initiative, bare and per-PR (unconditional)."`
+	PR string `name:"pr" help:"Full PR URL to scope the clear to one PR's gate; omitted clears every gate/handoff label on the initiative, bare and per-PR. With --answer, Dispatcher's reply picks the gate, and omitting --pr never clears a PR's gate."`
 }
 
 // Run satisfies the kong runner interface; ctx is injected via kong.Bind.
@@ -650,6 +655,17 @@ func (c *clearGateKong) Run(ctx *cli.Context) error {
 		if _, err := os.Stat(c.File); err != nil {
 			return cli.Usagef("ateam clear-gate: file not found: %s", c.File)
 		}
+	}
+	// Before any bd write: a refused answer changes nothing.
+	answeredPR := ""
+	if c.Answer != nil {
+		pr, err := c.recordAnswer(ctx)
+		if err != nil {
+			return err
+		}
+		answeredPR = pr
+	}
+	if c.File != "" {
 		out, err := ctx.BD.Run("comment", c.ID, "--file="+c.File)
 		if out != "" {
 			fmt.Fprintln(ctx.Stdout, out)
@@ -659,10 +675,25 @@ func (c *clearGateKong) Run(ctx *cli.Context) error {
 		}
 	}
 
-	if c.PR == "" {
-		return c.clearBareLegacy(ctx)
+	clearLabels := c.clearBareLegacy
+	switch {
+	case c.Answer != nil && answeredPR != "":
+		// The reply, not --pr, says which gate the message answered.
+		c.PR = answeredPR
+		clearLabels = c.clearOnePR
+	case c.Answer != nil:
+		// One answer never closes another PR's question.
+		clearLabels = c.clearNoPR
+	case c.PR != "":
+		clearLabels = c.clearOnePR
 	}
-	return c.clearOnePR(ctx)
+	if err := clearLabels(ctx); err != nil {
+		return err
+	}
+	if _, inRun := runtools.FromEnv(); inRun && c.Answer == nil {
+		fmt.Fprintln(ctx.Stderr, plainClearHint)
+	}
+	return nil
 }
 
 // clearBareLegacy is the unconditional whole-initiative reset for the
@@ -781,7 +812,34 @@ func (c *clearGateKong) clearOnePR(ctx *cli.Context) error {
 	if err != nil {
 		return err
 	}
+	return c.removeHumanIfUngated(ctx)
+}
 
+// clearNoPR clears only the gate and handoff labels that belong to no PR, for
+// an answered gate that is about no PR. Every per-PR label stays.
+func (c *clearGateKong) clearNoPR(ctx *cli.Context) error {
+	// gateClassClear learns the gate-class:* labels from a show that comes
+	// before the update. A failed read only leaves those labels behind.
+	if _, err := bd.ShowIssue(ctx.BD, c.ID); err != nil {
+		fmt.Fprintf(ctx.Stderr, "ateam clear-gate: warning: could not read labels for %s (%v)\n", c.ID, err)
+	}
+	args := []string{"update", c.ID}
+	for _, label := range []string{"gate:review", "gate:question", "gate:live-test-review", externalReviewLabel} {
+		args = append(args, "--remove-label", label)
+	}
+	out, err := ctx.BD.Run(args...)
+	if out != "" {
+		fmt.Fprintln(ctx.Stdout, out)
+	}
+	if err != nil {
+		return err
+	}
+	return c.removeHumanIfUngated(ctx)
+}
+
+// removeHumanIfUngated removes the "human" label once no gate label is left,
+// bare or for any PR.
+func (c *clearGateKong) removeHumanIfUngated(ctx *cli.Context) error {
 	issueAfter, err := bd.ShowIssue(ctx.BD, c.ID)
 	if err != nil {
 		// Can't verify whether another PR is still gated without reading
@@ -795,7 +853,7 @@ func (c *clearGateKong) clearOnePR(ctx *cli.Context) error {
 	if anyGateLabelRemains(issueAfter.Labels) {
 		return nil
 	}
-	out, err = ctx.BD.Run("label", "remove", c.ID, "human")
+	out, err := ctx.BD.Run("label", "remove", c.ID, "human")
 	if out != "" {
 		fmt.Fprintln(ctx.Stdout, out)
 	}
