@@ -26,7 +26,8 @@ const (
 	directPatience = 10 * time.Minute
 )
 
-// sendFailures is the failed sends of one record.
+// sendFailures is the failed sends of one initiative's records, since the last
+// time none of them was stuck.
 type sendFailures struct {
 	count int
 	since time.Time
@@ -172,13 +173,21 @@ func (c *relayKong) directPass(ctx *cli.Context, stop <-chan struct{}) {
 		c.direct.mu.Unlock()
 		if err := c.deliver(ctx, r, fresh); err != nil {
 			transport.Logf(ctx.Stderr, 0, "message %s for %s is not sent yet: %v", r.ID, r.Initiative, err)
-			failed[r.Initiative] = !c.outOfPatience(r.ID) || !c.giveUp(ctx, r)
+			failed[r.Initiative] = !c.outOfPatience(r.Initiative) || !c.giveUp(ctx, r)
+		} else {
+			delete(c.direct.failures, r.Initiative)
+		}
+	}
+	// The clock ran on through this pass, so records handed over go together.
+	for initiative := range c.direct.failures {
+		if !failed[initiative] {
+			delete(c.direct.failures, initiative)
 		}
 	}
 }
 
-// outOfPatience counts one more failed send of record id and reports whether
-// it is time to stop retrying it.
+// outOfPatience counts one more failed send for initiative id and reports
+// whether it is time to stop retrying its records.
 func (c *relayKong) outOfPatience(id string) bool {
 	now := time.Now
 	if c.direct.now != nil {

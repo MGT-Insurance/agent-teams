@@ -113,7 +113,7 @@ func writeHosted(t *testing.T, home string) {
 type goneBD struct{ *fakeMailBD }
 
 func (g goneBD) Run(args ...string) (string, error) {
-	if len(args) > 1 && args[0] == "show" {
+	if len(args) > 1 && args[0] == "show" && args[1] == "at-abc" {
 		return "", errors.New("Issue at-abc not found")
 	}
 	return g.fakeMailBD.Run(args...)
@@ -139,6 +139,41 @@ func TestRelayDirect_AMessageThatCannotBeSentGoesToTheStewardOnce(t *testing.T) 
 	want := "I could not deliver your message to the DRI for at-abc, so I gave it to the steward."
 	if r.stewardDeliveries() != 1 || len(r.lines) != 1 || r.lines[0] != want || len(r.unsent(t)) != 0 {
 		t.Fatal(r.stewardDeliveries(), r.lines, r.unsent(t))
+	}
+}
+
+func TestRelayDirect_ABrokenInitiativeHoldsOnlyItsOwnAndHandsThemOverTogether(t *testing.T) {
+	r := newDirectRig(t)
+	withSteward(t, r.ctx)
+	for n := 1; n <= 3; n++ {
+		r.handle(t, ownerReply(n, "yes"))
+	}
+	// Another initiative's message, behind all of them.
+	other := *ownerReply(4, "go").Owner
+	id := ownermsg.NewID(other.Chat, other.MessageID, other.UpdateID)
+	if _, err := ownermsg.Save(r.ctx.Home, ownermsg.Record{ID: id, Initiative: "at-other", Message: other}); err != nil {
+		t.Fatal(err)
+	}
+	r.ctx.BD = goneBD{r.mail}
+	now := time.Now()
+	r.c.direct.now = func() time.Time { return now }
+	r.pass()
+	if len(mailFor(r.mail, "at-other")) != 1 || len(r.unsent(t)) != 3 {
+		t.Fatal("the other initiative waited", r.unsent(t))
+	}
+	for range 4 {
+		r.pass()
+	}
+	now = now.Add(directPatience)
+	r.pass()
+	if r.stewardDeliveries() != 3 || len(r.unsent(t)) != 0 {
+		t.Fatal(r.stewardDeliveries(), r.unsent(t))
+	}
+	// A later message starts its own clock.
+	r.handle(t, ownerReply(5, "again"))
+	r.pass()
+	if r.stewardDeliveries() != 3 || len(r.unsent(t)) != 1 {
+		t.Fatal(r.stewardDeliveries(), r.unsent(t))
 	}
 }
 
