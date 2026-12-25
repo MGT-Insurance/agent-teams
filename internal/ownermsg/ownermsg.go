@@ -121,9 +121,12 @@ type Message struct {
 	Edited    bool    `json:"edited,omitempty"`
 	ReplyTo   *string `json:"reply_to,omitempty"`
 	// Other is content that is not the owner's words.
-	Other     []string `json:"other,omitempty"`
-	FilePath  string   `json:"file_path,omitempty"`
-	FileError string   `json:"file_error,omitempty"`
+	Other []string `json:"other,omitempty"`
+	// FileKey identifies the file's content (Telegram's file_unique_id), so an
+	// edit that swaps the file is told from one that changes nothing.
+	FileKey   string `json:"file_key,omitempty"`
+	FilePath  string `json:"file_path,omitempty"`
+	FileError string `json:"file_error,omitempty"`
 }
 
 // OwnWords is the owner's own words, "" when the message has none.
