@@ -28,16 +28,15 @@ func stderrOf(ctx *cli.Context) string { return ctx.Stderr.(*bytes.Buffer).Strin
 func TestClearGateAnswer_200ClearsAfterTheCall(t *testing.T) {
 	f := makeTempFile(t, "response")
 	ctx, calls := newCtx(t, []fakeResp{
-		{stdout: "ok"},
-		showResp(t, "at-3", "human", "gate:question"),
-		{stdout: "ok"},
-		showResp(t, "at-3", "human"),
-		{stdout: "ok"}, // label remove human
+		{stdout: "ok"}, // comment
+		{stdout: "ok"}, // remove the answered label
+		showResp(t, "at-3", "human", "gate-class:scope"),
+		{stdout: "ok"}, // remove human and the class
 	})
 	var bdCallsAtAnswer int
 	srv := answerRun(t, func(w http.ResponseWriter, _ map[string]any) {
 		bdCallsAtAnswer = len(*calls)
-		writeJSON(w, 200, map[string]any{"gate": "dsp-k41", "pr": nil})
+		writeJSON(w, 200, map[string]any{"gate": "dsp-k41", "kind": "question", "pr": nil})
 	})
 
 	if err := (&clearGateKong{ID: "at-3", File: f, Answer: strptr(testMessageID)}).Run(ctx); err != nil {
@@ -51,8 +50,8 @@ func TestClearGateAnswer_200ClearsAfterTheCall(t *testing.T) {
 		t.Errorf("requests = %v", srv.requests)
 	}
 	assertArgs(t, *calls, 0, []string{"comment", "at-3", "--file=" + f})
-	assertArgs(t, *calls, 2, noPRClearArgs("at-3"))
-	assertArgs(t, *calls, 4, []string{"label", "remove", "at-3", "human"})
+	assertArgs(t, *calls, 1, oneLabelArgs("at-3", "gate:question"))
+	assertArgs(t, *calls, 3, []string{"update", "at-3", "--remove-label", "human", "--remove-label", "gate-class:scope"})
 	want := "gate dsp-k41 answered with message " + testMessageID + "; the product owner and the steward are told\n"
 	if !strings.HasPrefix(stdoutOf(ctx), want) {
 		t.Errorf("stdout = %q", stdoutOf(ctx))
@@ -62,60 +61,82 @@ func TestClearGateAnswer_200ClearsAfterTheCall(t *testing.T) {
 	}
 }
 
-// noPRClearArgs is the update for an answered gate that is about no PR.
-func noPRClearArgs(id string) []string {
-	args := []string{"update", id}
-	for _, l := range []string{"gate:review", "gate:question", "gate:live-test-review", "external-review"} {
-		args = append(args, "--remove-label", l)
-	}
-	return args
+// oneLabelArgs is the update that removes the answered gate's label.
+func oneLabelArgs(id, label string) []string {
+	return []string{"update", id, "--remove-label", label}
 }
 
-func TestClearGateAnswer_OnePRLeavesTheOtherGated(t *testing.T) {
-	ctx, calls := newCtx(t, []fakeResp{
-		showRespWithPRs(t, "at-3", []string{prURLShepherd, prURLMidgard}, "human", "gate:review:"+prURLShepherd, "gate:question:"+prURLMidgard),
-		{stdout: "ok"},
-		showResp(t, "at-3", "human", "gate:question:"+prURLMidgard),
-	})
-	srv := answerRun(t, func(w http.ResponseWriter, _ map[string]any) {
-		writeJSON(w, 200, map[string]any{"gate": "dsp-k41", "pr": prURLShepherd})
-	})
+func TestClearGateAnswer_RemovesOnlyTheAnsweredLabel(t *testing.T) {
+	shepherd, midgard := "gate:review:"+prURLShepherd, "gate:review:"+prURLMidgard
+	cases := []struct {
+		name  string
+		reply map[string]any
+		label string
+		left  []string
+	}{
+		{"question beside a review", map[string]any{"kind": "question"}, "gate:question", []string{"gate:review"}},
+		{"review beside a question", map[string]any{"kind": "review", "pr": nil}, "gate:review", []string{"gate:question"}},
+		{"one of two PR gates", map[string]any{"kind": "review", "pr": prURLShepherd}, shepherd, []string{midgard, "external-review:" + prURLShepherd}},
+		{"repeat", map[string]any{"kind": "review", "pr": prURLShepherd}, shepherd, []string{"gate:question"}},
+	}
+	for _, tc := range cases {
+		labels := append([]string{"human", "gate-class:scope"}, tc.left...)
+		ctx, calls := newCtx(t, []fakeResp{{stdout: "ok"}, showResp(t, "at-3", labels...)})
+		tc.reply["gate"] = "dsp-k41"
+		answerRun(t, func(w http.ResponseWriter, _ map[string]any) {
+			writeJSON(w, 200, tc.reply)
+		})
 
-	if err := (&clearGateKong{ID: "at-3", PR: prURLShepherd, Answer: strptr(testMessageID)}).Run(ctx); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
+		if err := (&clearGateKong{ID: "at-3", Answer: strptr(testMessageID)}).Run(ctx); err != nil {
+			t.Fatalf("%s: Run: %v", tc.name, err)
+		}
 
-	if len(srv.requests) != 1 || srv.requests[0]["pr"] != prURLShepherd {
-		t.Errorf("requests = %v", srv.requests)
+		// No third call: "human" and the class stay for the other gate.
+		if len(*calls) != 2 {
+			t.Fatalf("%s: bd calls = %v", tc.name, *calls)
+		}
+		assertArgs(t, *calls, 0, oneLabelArgs("at-3", tc.label))
+		if got := stderrOf(ctx); got != "" {
+			t.Errorf("%s: stderr = %q", tc.name, got)
+		}
 	}
-	// No fourth call: "human" stays for the other PR.
-	if len(*calls) != 3 {
-		t.Fatalf("bd calls = %v", *calls)
-	}
-	assertArgs(t, *calls, 1, prClearArgs("at-3", prURLShepherd))
 }
 
-func TestClearGateAnswer_NoPRInReplyLeavesPRGates(t *testing.T) {
-	ctx, calls := newCtx(t, []fakeResp{
-		showResp(t, "at-3", "human", "gate:question", "gate:review:"+prURLShepherd),
-		{stdout: "ok"},
-		showResp(t, "at-3", "human", "gate:review:"+prURLShepherd),
-	})
-	srv := answerRun(t, func(w http.ResponseWriter, _ map[string]any) {
-		writeJSON(w, 200, map[string]any{"gate": "dsp-k41"})
+func TestClearGateAnswer_RepeatAfterTheLastGate(t *testing.T) {
+	ctx, calls := newCtx(t, []fakeResp{{stdout: "ok"}, showResp(t, "at-3")})
+	answerRun(t, func(w http.ResponseWriter, _ map[string]any) {
+		writeJSON(w, 200, map[string]any{"gate": "dsp-k41", "kind": "question"})
 	})
 
 	if err := (&clearGateKong{ID: "at-3", Answer: strptr(testMessageID)}).Run(ctx); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 
-	if _, sent := srv.requests[0]["pr"]; sent {
-		t.Errorf("pr sent without --pr: %v", srv.requests[0])
-	}
-	if len(*calls) != 3 {
+	if len(*calls) != 2 {
 		t.Fatalf("bd calls = %v", *calls)
 	}
-	assertArgs(t, *calls, 1, noPRClearArgs("at-3"))
+}
+
+func TestClearGateAnswer_UnknownKindLeavesLabels(t *testing.T) {
+	for _, reply := range []map[string]any{
+		{"gate": "dsp-k41"},
+		{"gate": "dsp-k41", "kind": "other"},
+		{"gate": "dsp-k41", "kind": "review", "pr": "12"},
+	} {
+		ctx, calls := newCtx(t, nil)
+		answerRun(t, func(w http.ResponseWriter, _ map[string]any) {
+			writeJSON(w, 200, reply)
+		})
+
+		err := (&clearGateKong{ID: "at-3", Answer: strptr(testMessageID)}).Run(ctx)
+
+		if exitOf(err) != 1 || !strings.Contains(err.Error(), "labels were left alone") {
+			t.Errorf("%v: exit = %d (%v)", reply, exitOf(err), err)
+		}
+		if len(*calls) != 0 {
+			t.Errorf("%v: bd calls = %v", reply, *calls)
+		}
+	}
 }
 
 func TestClearGateAnswer_RefusalChangesNothing(t *testing.T) {
