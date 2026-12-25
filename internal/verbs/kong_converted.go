@@ -640,7 +640,7 @@ type clearGateKong struct {
 	// §9's H -> U / R -> U transitions still get exactly the unconditional
 	// clear they depend on; --pr is surgical (one PR only), bare is total
 	// (every PR).
-	PR string `name:"pr" help:"Full PR URL to scope the clear to one PR's gate; omitted clears every gate/handoff label on the initiative, bare and per-PR. With --answer, Dispatcher's reply picks the gate, and omitting --pr never clears a PR's gate."`
+	PR string `name:"pr" help:"Full PR URL to scope the clear to one PR's gate; omitted clears every gate/handoff label on the initiative, bare and per-PR. With --answer, only the label of the gate Dispatcher's reply names is removed."`
 }
 
 // Run satisfies the kong runner interface; ctx is injected via kong.Bind.
@@ -657,13 +657,13 @@ func (c *clearGateKong) Run(ctx *cli.Context) error {
 		}
 	}
 	// Before any bd write: a refused answer changes nothing.
-	answeredPR := ""
+	var answered answeredGate
 	if c.Answer != nil {
-		pr, err := c.recordAnswer(ctx)
+		gate, err := c.recordAnswer(ctx)
 		if err != nil {
 			return err
 		}
-		answeredPR = pr
+		answered = gate
 	}
 	if c.File != "" {
 		out, err := ctx.BD.Run("comment", c.ID, "--file="+c.File)
@@ -677,13 +677,9 @@ func (c *clearGateKong) Run(ctx *cli.Context) error {
 
 	clearLabels := c.clearBareLegacy
 	switch {
-	case c.Answer != nil && answeredPR != "":
-		// The reply, not --pr, says which gate the message answered.
-		c.PR = answeredPR
-		clearLabels = c.clearOnePR
 	case c.Answer != nil:
-		// One answer never closes another PR's question.
-		clearLabels = c.clearNoPR
+		// The reply, not --pr, says which gate the message answered.
+		clearLabels = func(ctx *cli.Context) error { return c.clearAnswered(ctx, answered) }
 	case c.PR != "":
 		clearLabels = c.clearOnePR
 	}
@@ -815,30 +811,9 @@ func (c *clearGateKong) clearOnePR(ctx *cli.Context) error {
 	return c.removeHumanIfUngated(ctx)
 }
 
-// clearNoPR clears only the gate and handoff labels that belong to no PR, for
-// an answered gate that is about no PR. Every per-PR label stays.
-func (c *clearGateKong) clearNoPR(ctx *cli.Context) error {
-	// gateClassClear learns the gate-class:* labels from a show that comes
-	// before the update. A failed read only leaves those labels behind.
-	if _, err := bd.ShowIssue(ctx.BD, c.ID); err != nil {
-		fmt.Fprintf(ctx.Stderr, "ateam clear-gate: warning: could not read labels for %s (%v)\n", c.ID, err)
-	}
-	args := []string{"update", c.ID}
-	for _, label := range []string{"gate:review", "gate:question", "gate:live-test-review", externalReviewLabel} {
-		args = append(args, "--remove-label", label)
-	}
-	out, err := ctx.BD.Run(args...)
-	if out != "" {
-		fmt.Fprintln(ctx.Stdout, out)
-	}
-	if err != nil {
-		return err
-	}
-	return c.removeHumanIfUngated(ctx)
-}
-
 // removeHumanIfUngated removes the "human" label once no gate label is left,
-// bare or for any PR.
+// bare or for any PR. With --answer it removes the gate-class:* labels in that
+// same case, and only the labels that are there.
 func (c *clearGateKong) removeHumanIfUngated(ctx *cli.Context) error {
 	issueAfter, err := bd.ShowIssue(ctx.BD, c.ID)
 	if err != nil {
@@ -853,7 +828,19 @@ func (c *clearGateKong) removeHumanIfUngated(ctx *cli.Context) error {
 	if anyGateLabelRemains(issueAfter.Labels) {
 		return nil
 	}
-	out, err := ctx.BD.Run("label", "remove", c.ID, "human")
+	args := []string{"label", "remove", c.ID, "human"}
+	if c.Answer != nil {
+		args = []string{"update", c.ID}
+		for _, l := range issueAfter.Labels {
+			if l == "human" || strings.HasPrefix(l, gateClassLabelPrefix) {
+				args = append(args, "--remove-label", l)
+			}
+		}
+		if len(args) == 2 {
+			return nil
+		}
+	}
+	out, err := ctx.BD.Run(args...)
 	if out != "" {
 		fmt.Fprintln(ctx.Stdout, out)
 	}
