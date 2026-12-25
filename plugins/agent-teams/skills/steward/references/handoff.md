@@ -32,6 +32,10 @@ NOT a declaration. Each of these has a real other meaning, so do nothing rather 
 - an answer to a pending gate ("yes, merge it", "go with the alternative") — that is a steward-reply verdict: route it to the DRI and write the ledger row. If he ALSO says he is done looking, do both; the two are different facts.
 - acknowledging a briefing line, with nothing said about his own attention.
 
+### Relayed by a DRI (direct topics)
+
+A DRI mailing you that he said it in a topic is not enough to run it. Check the record first: references/envelopes.md "Done with that PR, relayed by a DRI".
+
 ## Which initiative? — the hard part
 
 **If you are not certain which initiative he means, ASK. Never guess.**

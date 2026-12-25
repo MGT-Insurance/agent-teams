@@ -541,13 +541,12 @@
         {"id": "claude-d", "path": "promptsrc/agent-teams/skills/steward/claude-d.md"},
         {"id": "shared-ledger-discipline", "path": "promptsrc/agent-teams/skills/steward/shared-ledger-discipline.md"},
         {"id": "claude-e", "path": "promptsrc/agent-teams/skills/steward/claude-e.md"},
-        {"id": "shared-ledger-graduation", "path": "promptsrc/agent-teams/skills/steward/shared-ledger-graduation.md"},
-        {"id": "claude-f", "path": "promptsrc/agent-teams/skills/steward/claude-f.md"}
+        {"id": "shared-ledger-graduation", "path": "promptsrc/agent-teams/skills/steward/shared-ledger-graduation.md"}
       ],
       "outputs": [{
         "path": "plugins/agent-teams/skills/steward/SKILL.md",
         "format": "markdown",
-        "parts": ["claude-a", "shared-ledger-recall", "claude-b", "shared-ledger-pending", "claude-c", "shared-ledger-record", "claude-d", "shared-ledger-discipline", "claude-e", "shared-ledger-graduation", "claude-f"],
+        "parts": ["claude-a", "shared-ledger-recall", "claude-b", "shared-ledger-pending", "claude-c", "shared-ledger-record", "claude-d", "shared-ledger-discipline", "claude-e", "shared-ledger-graduation"],
         "skill_budget": {"base_directory": "/Users/example/.claude/plugins/cache/agent-teams/agent-teams/skills/steward", "min_headroom": 1000}
       }]
     },

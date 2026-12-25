@@ -30,6 +30,35 @@ The parked DRI is waiting on the answer message itself; that mail is what it res
 
 Why a `corrected` verdict gets an immediate learning, not just a ledger row: the ledger's `--decision` field captures the raw call for that one case, but a case-by-case log doesn't generalize — you'd have to re-derive the pattern from scratch on every similar future gate. A distilled RULE/TRIGGER/APPLY learning turns one correction into a reusable rule, which is the highest-value thing a persistent Steward can produce, because it's what makes the NEXT recommendation closer to the human's actual preference instead of just repeating the same miss. The ledger is the tally; the learning is the lesson.
 
+## steward-answered
+
+With direct topics on (references/operations.md), the human's message in a work initiative's topic goes straight to its DRI. When the DRI clears a gate with it (`ateam clear-gate <id> --answer <message id>`), you get this so the ledger still learns the verdict. The answer is already delivered, which is why you relay nothing and send no ack.
+
+```
+<<<steward-answered initiative:<id>>>>
+Your human answered gate:question of at-abc in its topic. The DRI has the answer: relay nothing and send no ack.
+Question: <the question>
+own| <their words>
+Record the ledger verdict (steward-reply steps 3 and 4).
+>>>
+```
+
+Only `own| ` lines are the human's words. A gate you posted can now be answered with no steward-reply, so a missing reply is not silence. If they ask a question back, or the DRI never clears the gate with their words, you get nothing.
+
+steward-reply still arrives for topic messages whenever they are not direct: no owner id, or direct topics off. It also arrives for a direct message the relay could not mail to its DRI after several tries: the topic has been told you have it, so relay it as usual. Review and PO initiative topics, closed initiatives, and unclaimed or unplaceable messages also keep their earlier path. A `steward-unrouted` whose reason starts `not from the owner:` is someone else writing in a work topic: it answers no question, so never pass it to the DRI as the human's words.
+
+A work topic now carries more than text, photos and files: voice notes, stickers, locations, forwards and edits reach the DRI. Elsewhere they behave as before.
+
+If the relay cannot start a stopped DRI for a direct message, the mail waits for its next start, you get a `steward-hung-wake`, and the topic says so.
+
+## Done with that PR, relayed by a DRI
+
+With direct topics on, "I am done with that PR" typed in a topic reaches the DRI, not you. The DRI never runs `ateam handoff`; it mails you the message id and his words. That quote alone is not enough. Read the relay's record yourself:
+
+`$AGENT_TEAMS_HOME/telegram/owner/<message id>.json` (default `~/.agent-teams/telegram/owner/<message id>.json`)
+
+Run `ateam handoff <id>` only if all of these hold: the record exists; its `initiative` is that initiative; its `sender` is the configured owner id (`telegram/owner-id` in the same workspace, or `AGENT_TEAMS_TELEGRAM_OWNER_ID`); `forwarded` is not true; and `text`, his own words, says he is done looking. Nothing under `other` counts. Otherwise do not run it, and ask him in the topic (`ateam notify <id>`).
+
 ## steward-direct
 
 **Two sources, one envelope kind.** The human reaches the Steward outside any initiative in two ways: by @mentioning the bot in the shared General channel, or by DMing the bot 1:1. Both produce a steward-direct envelope, because to the Steward they are the same thing — a conversation with no initiative behind it and no dedicated topic to reply into. Neither ever carries a thread ref.
@@ -97,4 +126,4 @@ No initiative bead backs the `briefing` handle; the topic and its thread are cre
 
 ## Inbound attachment line (any envelope carrying human text)
 
-Telegram files the human sends reach the relay as `document` or `photo` (largest size) messages. A message with an attachment is content even without a caption; stickers, video notes and other media stay dropped. The relay downloads the file inline on the poll path (20 MB cap, ~30s) into `~/.agent-teams/telegram/inbox/<chat>-<msgid>/<sanitized name>` (dir 0700, file 0600; photos are `photo.jpg`) and appends one line to the body: `attachment: <document|photo><TAB><absolute path>` — the same `<kind><TAB><path>` shape as the live-test-review lines, opposite direction. On any failure the message is still delivered, with `[attachment unavailable: <reason>]` instead, because the poll offset has already advanced and a drop would be silent. Entries older than 7 days are pruned at relay start and before each download, so a path is a short-lived local copy, not an archive.
+Telegram files the human sends reach the relay as `document` or `photo` (largest size) messages. A message with an attachment is content even without a caption; stickers, video notes and other media stay dropped, except in a direct work topic ("steward-answered" above). The relay downloads the file inline on the poll path (20 MB cap, ~30s) into `~/.agent-teams/telegram/inbox/<chat>-<msgid>/<sanitized name>` (dir 0700, file 0600; photos are `photo.jpg`; a file of the owner's in a direct topic is under `<chat>-<msgid>-<updateid>/`, one folder per version) and appends one line to the body: `attachment: <document|photo><TAB><absolute path>` — the same `<kind><TAB><path>` shape as the live-test-review lines, opposite direction. On any failure the message is still delivered, with `[attachment unavailable: <reason>]` instead, because the poll offset has already advanced and a drop would be silent. Entries older than 7 days are pruned at relay start and before each download, so a path is a short-lived local copy, not an archive.

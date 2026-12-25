@@ -62,7 +62,11 @@ func poCharterWriteRun(ctx *cli.Context, c *poCharterWriteKong) error {
 		return cli.Usagef("%s: refused: mail po %q is not %s%s", verb, mail.PO, initiative.POHandlePrefix, area)
 	}
 	if c.MailID != "" && sender != mail.PO {
-		return cli.Usagef("%s: refused: message %s is from %q, not %s", verb, c.MailID, sender, mail.PO)
+		shown := mailSender(sender)
+		if shown == sender {
+			shown = fmt.Sprintf("%q", sender)
+		}
+		return cli.Usagef("%s: refused: message %s is from %s, not %s", verb, c.MailID, shown, mail.PO)
 	}
 	if c.MailID != "" && assignee != StewardHandle {
 		return cli.Usagef("%s: refused: message %s was addressed to %q, not %s", verb, c.MailID, assignee, StewardHandle)

@@ -18,6 +18,7 @@ import (
 	"github.com/mgt-insurance/agent-teams/internal/bd"
 	"github.com/mgt-insurance/agent-teams/internal/cli"
 	"github.com/mgt-insurance/agent-teams/internal/initiative"
+	"github.com/mgt-insurance/agent-teams/internal/ownermsg"
 	"github.com/mgt-insurance/agent-teams/internal/po"
 	"github.com/mgt-insurance/agent-teams/internal/repoconfig"
 	"github.com/mgt-insurance/agent-teams/internal/sessionruntime"
@@ -81,6 +82,14 @@ type sendKong struct {
 	sleeper        sleeperFunc          `kong:"-"`
 	doorbellExists doorbellExistsFunc   `kong:"-"`
 	respawnFunc    respawnFunc          `kong:"-"`
+
+	// Set by Run for an in-process caller: storedID once the message is
+	// stored, notWoken when the recipient could not be started or woken.
+	storedID string `kong:"-"`
+	notWoken string `kong:"-"`
+	// existingID, when set, is a message already stored: nothing is looked up
+	// or created, only delivery runs.
+	existingID string `kong:"-"`
 }
 
 // Validate enforces the resume-flag pairing (mirrors resumeKong.Validate).
@@ -205,6 +214,7 @@ func (c *sendKong) Run(ctx *cli.Context) error {
 	if err != nil {
 		return err
 	}
+	c.storedID = msgID
 	if deduped {
 		fmt.Fprintf(ctx.Stdout, "message_id: %s (deduplicated)\n", msgID)
 	} else {
@@ -262,6 +272,7 @@ func (c *sendKong) Run(ctx *cli.Context) error {
 	// there and this never gates Steward mail.
 	if repo := initiative.Of(recipIssue).Repo; repo != "" && !repoconfig.Enabled(repo) {
 		_ = os.Remove(doorbellPath)
+		c.notWoken = "its repo is disabled"
 		fmt.Fprintf(ctx.Stdout, "note: recipient %s's repo is disabled (%s); message queued, not waking\n",
 			c.RecipientID, repoconfig.FileName)
 		return nil
@@ -270,6 +281,7 @@ func (c *sendKong) Run(ctx *cli.Context) error {
 	fields := initiative.Of(recipIssue)
 	runtimeKind, runtimeErr := sessionruntime.ResolveStored(fields.Runtime)
 	if runtimeErr != nil {
+		c.notWoken = fmt.Sprintf("its runtime is invalid: %v", runtimeErr)
 		fmt.Fprintf(ctx.Stdout, "warning: recipient runtime is invalid (%v); message %s remains queued\n", runtimeErr, msgID)
 		return nil
 	}
@@ -284,6 +296,7 @@ func (c *sendKong) Run(ctx *cli.Context) error {
 			return nil
 		}
 		if err != nil {
+			c.notWoken = fmt.Sprintf("the Codex wake failed: %v", err)
 			fmt.Fprintf(ctx.Stdout, "warning: Codex wake failed (%v); message %s remains queued\n", err, msgID)
 			return nil
 		}
@@ -293,6 +306,7 @@ func (c *sendKong) Run(ctx *cli.Context) error {
 
 	sessions, agentsErr := c.agentsFunc()
 	if agentsErr != nil {
+		c.notWoken = fmt.Sprintf("the live sessions could not be read: %v", agentsErr)
 		fmt.Fprintf(ctx.Stdout, "note: could not query live sessions (%v); message delivered via doorbell\n", agentsErr)
 		return nil
 	}
@@ -332,6 +346,7 @@ func (c *sendKong) Run(ctx *cli.Context) error {
 			if errors.Is(err, errNothingToReview) {
 				return c.closeAsNothingToReview(ctx, err)
 			}
+			c.notWoken = fmt.Sprintf("the resume failed: %v", err)
 			return fmt.Errorf("ateam send: resume escalation: %w", err)
 		}
 		return nil
@@ -350,6 +365,9 @@ func (c *sendKong) Run(ctx *cli.Context) error {
 	// (agent-teams-c4i9.20.29). Skip the deaf probe and respawn; the doorbell
 	// stays and the watcher or the next turn delivers.
 	if _, hosted := bd.HostedServer(ctx.Home); hosted {
+		if entry.PID == nil {
+			c.notWoken = "its session is listed but not running"
+		}
 		fmt.Fprintf(ctx.Stdout, "hosted workspace; doorbell will be picked up by the recipient's watcher\n")
 		return nil
 	}
@@ -368,6 +386,7 @@ func (c *sendKong) Run(ctx *cli.Context) error {
 
 	fmt.Fprintf(ctx.Stdout, "doorbell still present after %s; recipient is deaf — respawning %s\n", deafProbeWait, entry.ID)
 	if err := c.respawnFunc(entry.ID); err != nil {
+		c.notWoken = fmt.Sprintf("the respawn failed: %v", err)
 		fmt.Fprintf(ctx.Stdout, "warning: respawn %s failed (%v); message %s remains queued for the next turn\n", entry.ID, err, msgID)
 		return nil
 	}
@@ -504,6 +523,9 @@ func resolvePeerRunBead(ctx *cli.Context, id string) (bd.Issue, error, error) {
 // follow it. On a hosted workspace send errors for a recipient with no
 // where: host line (F7).
 func (c *sendKong) createOrDedupMessage(ctx *cli.Context, sender, toHost string) (string, bool, error) {
+	if c.existingID != "" {
+		return c.existingID, true, nil
+	}
 	if existingID, hit, err := openMailWithDedupKey(ctx, c.RecipientID, c.DedupKey); err != nil {
 		return "", false, fmt.Errorf("ateam send: dedup lookup: %w", err)
 	} else if hit {
@@ -655,7 +677,7 @@ func (c *inboxKong) Run(ctx *cli.Context) error {
 	}
 
 	if c.JSON {
-		raw, err := json.Marshal(messages)
+		raw, err := json.Marshal(markMailSenders(messages))
 		if err != nil {
 			return fmt.Errorf("ateam inbox: marshal: %w", err)
 		}
@@ -790,9 +812,9 @@ func (r runInboxState) ack(ctx *cli.Context) {
 // printInboxBlock prints run messages first, then at mail, in one block.
 func printInboxBlock(ctx *cli.Context, runMsgs []inboxFile, messages []bd.Issue) {
 	fmt.Fprintln(ctx.Stdout, "<system-reminder>")
-	fmt.Fprintf(ctx.Stdout, "You have %d unread message(s):\n", len(runMsgs)+len(messages))
+	fmt.Fprintf(ctx.Stdout, "You have %d unread message(s): %s\n", len(runMsgs)+len(messages), quotedMailRule)
 	for _, m := range runMsgs {
-		fmt.Fprintf(ctx.Stdout, "\nfrom %s (run comment %d, %s):\n%s\n", m.Author, m.Seq, m.At, m.Text)
+		fmt.Fprintf(ctx.Stdout, "\nfrom %s (run comment %d, %s):\n%s\n", mailHeaderField(m.Author), m.Seq, mailHeaderField(m.At), quoteMailText(m.Text))
 	}
 	printMessageEntries(ctx, messages)
 	fmt.Fprintln(ctx.Stdout, "</system-reminder>")
@@ -1281,7 +1303,11 @@ func printMessageEntries(ctx *cli.Context, messages []bd.Issue) {
 		if sender == "" {
 			sender = msg.CreatedBy
 		}
-		fmt.Fprintf(ctx.Stdout, "\n[%s] from: %s\n%s\n", msg.ID, sender, msg.Description)
+		if text, ok := verifiedOwnerMail(ctx, msg, sender); ok {
+			fmt.Fprintf(ctx.Stdout, "\n[%s] from: %s (verified by the relay on this machine)\n%s\n", mailHeaderField(msg.ID), ownermsg.MailSender, quoteMailText(text))
+			continue
+		}
+		fmt.Fprintf(ctx.Stdout, "\n[%s] from: %s\n%s\n", mailHeaderField(msg.ID), mailSender(sender), quoteMailText(msg.Description))
 	}
 	fmt.Fprintln(ctx.Stdout, "To re-read a consumed message:")
 	for _, msg := range messages {

@@ -344,6 +344,8 @@ the append. Outside a run, `pr add` writes no outbox entry.
 
 A persistent, machine-scoped session — not tied to any single initiative — watches every DRI, gates plan/scope/merge/design-fork/unblock decisions through you, and nudges stalled work. It's your single conversational counterpart across all initiatives, not a DRI itself: every `ateam gate` routes to it via the reserved mail handle `steward` (see [Cross-session messaging](#cross-session-messaging)).
 
+With `ateam relay`, what you write in an initiative's Telegram topic can go straight to its DRI instead: see [direct topics](docs/direct-topics.md).
+
 Start or act as it with `/agent-teams:steward`, or manage it directly with `ateam steward init|start|remove` and its decision ledger, `ateam steward ledger record|stats|recall`.
 
 ## Cross-session messaging
@@ -388,7 +390,7 @@ The plugin's slash commands wrap these `ateam` verbs; agents and the DRI also ca
 | `handoff` | DRI / human | hand an initiative off to external review (see [Lifecycle](#concepts)) |
 | `list`, `show`, `human-list` | human / agent | inspect open initiatives and parked gates |
 | `register`, `gate`, `clear-gate`, `note`, `close` | DRI | initiative lifecycle |
-| `mail send`, `mail inbox`, `mail list`, `mail close`, `mail purge` | agent / human | cross-session mail (see [Cross-session messaging](#cross-session-messaging)) |
+| `mail send`, `mail inbox`, `mail file`, `mail list`, `mail close`, `mail purge` | agent / human | cross-session mail (see [Cross-session messaging](#cross-session-messaging)) |
 | `learn`, `learnings`, `recall`, `forget`, `applied` | role agents | role-memory read and write |
 | `instructions` | role agents | read a role's machine-local instructions file (see [Machine-local instructions](#machine-local-instructions)) |
 | `condense`, `fresh-drain`, `condense-check` | DRI / human | role-memory curation (`condense-check` is read-only: it reports the per-role fire/skip verdict) |

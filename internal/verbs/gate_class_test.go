@@ -93,7 +93,7 @@ func TestGateClass_NonOutsiderByteIdentical(t *testing.T) {
 			t.Errorf("gate-class label on non-outsider gate: %v", c.args)
 		}
 	}
-	if got := newGateMailOp("at-zz", "question", "q").Body; got != "initiative: at-zz\nkind: question\n---\nq" {
+	if got := newGateMailOp("at-zz", "question", "", "q").Body; got != "initiative: at-zz\nkind: question\n---\nq" {
 		t.Errorf("newGateMailOp body = %q", got)
 	}
 }

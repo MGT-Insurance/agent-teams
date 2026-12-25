@@ -152,7 +152,7 @@ func TestNoPO_GateLocalAndDispatcherRun(t *testing.T) {
 // the wire and the body text, for every gate kind.
 func TestNoPO_GateMailBodyIsFrozen(t *testing.T) {
 	for _, kind := range []string{"question", "review", "live-test-review"} {
-		op := newGateMailOp("at-1", kind, "the ask")
+		op := newGateMailOp("at-1", kind, "", "the ask")
 		raw, err := json.Marshal(op)
 		if err != nil {
 			t.Fatal(err)

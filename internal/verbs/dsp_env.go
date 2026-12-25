@@ -68,16 +68,21 @@ type outboxMailOp struct {
 }
 
 // newGateMailOp builds the mail op for a gate on initiative id. The body
-// carries no agent: header; a "class:" line follows "kind:" only for an outsider initiative (gateClassApply). It truncates ask to maxGateOutboxAskRunes runes.
-func newGateMailOp(id, kind, ask string) outboxMailOp {
+// carries no agent: header; a "class:" line follows "kind:" only for an outsider initiative (gateClassApply),
+// and a "pr:" line only for a gate about one PR (pr is its full URL, else ""). It truncates ask to maxGateOutboxAskRunes runes.
+func newGateMailOp(id, kind, pr, ask string) outboxMailOp {
 	if r := []rune(ask); len(r) > maxGateOutboxAskRunes {
 		ask = string(r[:maxGateOutboxAskRunes])
+	}
+	prLine := ""
+	if pr != "" {
+		prLine = "pr: " + pr + "\n"
 	}
 	return outboxMailOp{
 		Op:    "file",
 		Type:  "mail",
 		Title: id + ": " + kind + " gate",
-		Body:  "initiative: " + id + "\nkind: " + kind + "\n" + gateMailClassLine(id) + "---\n" + ask,
+		Body:  "initiative: " + id + "\nkind: " + kind + "\n" + gateMailClassLine(id) + prLine + "---\n" + ask,
 	}
 }
 

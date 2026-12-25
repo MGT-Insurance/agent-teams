@@ -40,6 +40,15 @@ The lock is released by the kernel whenever the holder's process ends, including
 
 **Wake plumbing.** The Steward wakes on mail arriving at the reserved `steward` handle (doorbell + wake-watcher machinery — see the hooks section of the plugin's CLAUDE.md) or on the periodic heartbeat.
 
+## Direct topics: the owner-id and direct-topics files
+
+The relay reads both before every poll, so neither needs a restart. The environment variable wins over the file.
+
+- `<workspace>/telegram/owner-id` (`AGENT_TEAMS_TELEGRAM_OWNER_ID`): the human's Telegram user id, one positive integer. Absent or bad means no direct topics.
+- `<workspace>/telegram/direct-topics` (`AGENT_TEAMS_TELEGRAM_DIRECT_TOPICS`): `off` turns it off; absent or `on` is on; any other value counts as off.
+
+With both in order, the human's messages in a work initiative's topic go straight to its DRI and do not reach you (references/envelopes.md "steward-answered"). Never write either file yourself. Setup and limits are in `docs/direct-topics.md` in the agent-teams repo.
+
 ## `ateam execution-status` — what the values mean
 
 The startup load (SKILL.md §1), gate enrichment (§2), and every direct question about the landscape read this verb. One entry per open initiative: `id`, `title`, `worktree`, `labels`, `execution_status`, `ask`, `pr`. The statuses:
@@ -70,7 +79,7 @@ SKILL.md §2's scan bullets key off a subset of these. One JSON entry per open i
 
 Moved from SKILL.md §2 ("Every wake — scan"), unchanged. SKILL.md keeps a short summary of these.
 
-- **STUCK, `hung:true`** — idle past threshold, no gate raised. Escalate a DIGESTED §5 hung-escalation message to the initiative's OWN topic (`ateam notify <id> --file <msg-file>`) — judgment call, never autonomous. Reply returns as an ordinary steward-reply; record under `unblock-action`.
+- **STUCK, `hung:true`** — idle past threshold, no gate raised. Escalate a DIGESTED §5 hung-escalation message to the initiative's OWN topic (`ateam notify <id> --file <msg-file>`) — judgment call, never autonomous. With direct topics on, the reply goes straight to the DRI and you see none; otherwise it returns as an ordinary steward-reply, recorded under `unblock-action`.
 - **DEAD, `cwd_present:false`** — orphan. Only autonomous cleanup: `ateam reap-orphans`.
 - **DEAD, `cwd_present:true`, `dead_hung:true`** — escalate like STUCK, recommending `claude respawn <shortid>` (finding the shortid: references/operations.md) vs. leave-it. No autonomous revive; also wakes you mechanically at 15 min.
 - **WORKING, `wp_trip_eligible:true`** — the busy-forever case; the wake carries the evidence. Busy + recent command + no failure tokens → "healthy, watching". Otherwise → nudge like STUCK; record under `unblock-action`. An automatic alert fires at 1h flat, not yours to trigger — watch until a git/bead change resets the clock.
