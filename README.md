@@ -344,6 +344,8 @@ the append. Outside a run, `pr add` writes no outbox entry.
 
 A persistent, machine-scoped session — not tied to any single initiative — watches every DRI, gates plan/scope/merge/design-fork/unblock decisions through you, and nudges stalled work. It's your single conversational counterpart across all initiatives, not a DRI itself: every `ateam gate` routes to it via the reserved mail handle `steward` (see [Cross-session messaging](#cross-session-messaging)).
 
+With `ateam relay`, what you write in an initiative's Telegram topic can go straight to its DRI instead: see [direct topics](docs/direct-topics.md).
+
 Start or act as it with `/agent-teams:steward`, or manage it directly with `ateam steward init|start|remove` and its decision ledger, `ateam steward ledger record|stats|recall`.
 
 ## Cross-session messaging
