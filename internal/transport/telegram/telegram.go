@@ -8,6 +8,10 @@
 //
 // # Config
 //
+// Direct topics (optional): see package ownermsg. Read before every poll; while
+// on, edits are requested and a topic message carries Reply.Owner or
+// Reply.NotOwner.
+//
 // Bot token: env AGENT_TEAMS_TELEGRAM_TOKEN, or file ~/.agent-teams/telegram/token (mode 0600).
 // Chat id:   env AGENT_TEAMS_TELEGRAM_CHAT_ID, or file ~/.agent-teams/telegram/chat-id (mode 0600).
 //
@@ -73,6 +77,7 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/mgt-insurance/agent-teams/internal/ownermsg"
 	"github.com/mgt-insurance/agent-teams/internal/transport"
 )
 
@@ -136,6 +141,14 @@ type Telegram struct {
 	// (<home>/telegram/inbox). Set by New; tests point it at a temp dir. Empty
 	// means "not configured" and every attachment reports unavailable.
 	inboxRoot string
+
+	// home is the workspace home the direct-topic settings are read from.
+	// Empty means direct topics are off.
+	home string
+	// directState is the last logged direct-topic settings, and wantEdits
+	// whether the next getUpdates asks for edits.
+	directState string
+	wantEdits   bool
 }
 
 // logf writes one timestamped, indentation-scoped log line via
@@ -213,6 +226,10 @@ func New(home string, client httpDoer) (*Telegram, error) {
 	if err != nil {
 		return nil, fmt.Errorf("telegram: dm-allowlist: %w", err)
 	}
+	baseURL, err := apiBase(os.Getenv("AGENT_TEAMS_TELEGRAM_API_BASE"))
+	if err != nil {
+		return nil, fmt.Errorf("telegram: %w", err)
+	}
 	if client == nil {
 		client = realHTTPClient{&http.Client{Timeout: 45 * time.Second}}
 	}
@@ -220,10 +237,11 @@ func New(home string, client httpDoer) (*Telegram, error) {
 		token:       token,
 		chatID:      chatID,
 		httpClient:  client,
-		baseURL:     "https://api.telegram.org",
+		baseURL:     baseURL,
 		logOut:      os.Stderr,
 		dmAllowlist: dmAllowlist,
 		inboxRoot:   filepath.Join(home, "telegram", "inbox"),
+		home:        home,
 	}, nil
 }
 
@@ -422,6 +440,9 @@ func (t *Telegram) Receive(handler func(transport.Reply) error) error {
 
 		before := offset
 
+		direct := t.directConfig()
+		t.wantEdits = direct.Direct
+
 		updates, err := t.getUpdates(offset)
 		if err != nil {
 			// Transient network errors: log and retry.
@@ -433,7 +454,10 @@ func (t *Telegram) Receive(handler func(transport.Reply) error) error {
 		for _, upd := range updates {
 			offset = upd.UpdateID + 1
 
-			msg := upd.Message
+			msg, edited := upd.Message, false
+			if msg == nil && direct.Direct && upd.EditedMessage != nil {
+				msg, edited = upd.EditedMessage, true
+			}
 			if msg == nil {
 				continue
 			}
@@ -443,8 +467,16 @@ func (t *Telegram) Receive(handler func(transport.Reply) error) error {
 			// The configured-chat branch is checked FIRST on purpose — the
 			// ordering must not depend on the fact that the configured id is
 			// a -100… supergroup and so can never be a private chat.
-			var direct bool
+			var dm bool
 			chatIDStr := strconv.FormatInt(msg.Chat.ID, 10)
+
+			topic := direct.Direct && chatIDStr == t.chatID && msg.IsTopicMessage && msg.MessageThreadID != 0
+			isOwner := topic && fromOwner(msg, direct.OwnerID)
+			// Only the owner's edits in a topic go on; a live location is not
+			// an edit of what they said.
+			if edited && (!isOwner || isLocation(msg)) {
+				continue
+			}
 			switch {
 			case chatIDStr == t.chatID:
 				// The configured supergroup. Log a sender's numeric id the
@@ -474,23 +506,45 @@ func (t *Telegram) Receive(handler func(transport.Reply) error) error {
 					t.logf(1, "update %d: rejected DM (sender %d%s not in dm-allowlist)", upd.UpdateID, msg.Chat.ID, senderUsername(msg))
 					continue
 				}
-				direct = true
+				dm = true
 			default:
 				t.logf(1, "update %d: rejected (chat %s != configured %s)", upd.UpdateID, chatIDStr, t.chatID)
 				continue
 			}
 
+			var owner *ownermsg.Message
+			var file *ownerFile
+			if isOwner {
+				owner, file = describeMessage(msg.raw, edited)
+			}
+
 			// STRICT (Eric, at-gqqd): content-less reply (no text, no
 			// caption) — drop at the relay; never forward to the steward.
-			if isContentLess(msg) {
+			// The owner's goes on, marked OnlyDirect.
+			if owner == nil && (edited || isContentLess(msg)) {
 				t.logf(1, "update %d: dropped (no text/caption)", upd.UpdateID)
 				continue
 			}
 
 			var reply transport.Reply
 			reply.Text = messageBody(msg)
+			if owner != nil {
+				owner.Chat, owner.MessageID, owner.UpdateID = chatIDStr, msg.MessageID, upd.UpdateID
+				owner.Sender = direct.OwnerID
+				reply.Owner = owner
+				reply.OnlyDirect = edited || isContentLess(msg)
+			} else if topic && !isOwner {
+				reply.NotOwner = senderName(msg)
+			}
 			if kind := attachmentKind(msg); kind != "" {
-				reply.Text += "\n" + t.attachmentLine(msg, kind)
+				line, path, fileError := t.attach(msg, kind)
+				reply.Text += "\n" + line
+				if owner != nil {
+					owner.FilePath, owner.FileError = path, fileError
+				}
+			} else if file != nil {
+				path, err := t.saveFile(msg, file.id, file.name, file.size)
+				owner.FilePath, owner.FileError = t.downloaded(msg.MessageID, path, err)
 			}
 			reply.Mentions, reply.MentionsSelf = t.parseMentions(msg)
 			// Composite "<chat_id>:<message_id>": a Telegram message id is
@@ -502,7 +556,7 @@ func (t *Telegram) Receive(handler func(transport.Reply) error) error {
 			// uniformity costs nothing and a field with two shapes is the
 			// thing that bites later.
 			reply.MessageRef = chatIDStr + ":" + strconv.Itoa(msg.MessageID)
-			reply.Direct = direct
+			reply.Direct = dm
 
 			if msg.IsTopicMessage && msg.MessageThreadID != 0 {
 				reply.ThreadRef = strconv.Itoa(msg.MessageThreadID)
@@ -946,11 +1000,15 @@ func (t *Telegram) sendDocument(chatID, threadRef, caption, documentPath string)
 
 // getUpdates long-polls for updates starting at offset.
 func (t *Telegram) getUpdates(offset int) ([]update, error) {
+	allowed := `["message"]`
+	if t.wantEdits {
+		allowed = `["message","edited_message"]`
+	}
 	endpoint := fmt.Sprintf("%s?offset=%d&timeout=%d&allowed_updates=%s",
 		t.apiURL("getUpdates"),
 		offset,
 		longPollTimeout,
-		url.QueryEscape(`["message"]`),
+		url.QueryEscape(allowed),
 	)
 	resp, err := t.httpClient.Get(endpoint)
 	if err != nil {
@@ -975,8 +1033,9 @@ func (t *Telegram) getUpdates(offset int) ([]update, error) {
 // ── API response types ────────────────────────────────────────────────────────
 
 type update struct {
-	UpdateID int      `json:"update_id"`
-	Message  *message `json:"message"`
+	UpdateID      int      `json:"update_id"`
+	Message       *message `json:"message"`
+	EditedMessage *message `json:"edited_message"`
 }
 
 type message struct {
@@ -1008,6 +1067,9 @@ type message struct {
 	Video     *json.RawMessage `json:"video"`
 	Audio     *json.RawMessage `json:"audio"`
 	Document  *document        `json:"document"`
+
+	// raw is the message as it came; set by UnmarshalJSON.
+	raw json.RawMessage
 }
 
 // sticker carries the sticker's emoji, if any — the only semantic signal a
