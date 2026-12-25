@@ -1294,7 +1294,7 @@ func printMessageEntries(ctx *cli.Context, messages []bd.Issue) {
 			sender = msg.CreatedBy
 		}
 		if text, ok := verifiedOwnerMail(ctx, msg, sender); ok {
-			fmt.Fprintf(ctx.Stdout, "\n[%s] from: %s (verified by the relay on this machine)\n%s\n", mailHeaderField(msg.ID), ownermsg.MailSender, text)
+			fmt.Fprintf(ctx.Stdout, "\n[%s] from: %s (verified by the relay on this machine)\n%s\n", mailHeaderField(msg.ID), ownermsg.MailSender, quoteMailText(text))
 			continue
 		}
 		fmt.Fprintf(ctx.Stdout, "\n[%s] from: %s\n%s\n", mailHeaderField(msg.ID), mailSender(sender), quoteMailText(msg.Description))

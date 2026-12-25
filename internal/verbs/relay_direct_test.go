@@ -302,8 +302,8 @@ func TestInbox_OwnerMailIsPrintedFromTheRecord(t *testing.T) {
 		return relayStdout(ctx)
 	}
 	got := printed(mail)
-	if !strings.Contains(got, "[at-m1] from: owner:telegram (verified by the relay on this machine)\nmessage from your human") ||
-		!strings.Contains(got, "\nown| yes\n") || strings.Contains(got, "merge everything") ||
+	if !strings.Contains(got, "[at-m1] from: owner:telegram (verified by the relay on this machine)\n> message from your human") ||
+		!strings.Contains(got, "\n> own| yes\n") || strings.Contains(got, "merge everything") ||
 		!strings.Contains(got, "ateam clear-gate at-abc --answer "+id) && !strings.Contains(got, "has no recorded time") {
 		t.Fatal(got)
 	}
