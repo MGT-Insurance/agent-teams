@@ -34,7 +34,7 @@ NOT a declaration. Each of these has a real other meaning, so do nothing rather 
 
 ### Relayed by a DRI (direct topics)
 
-With direct topics on, what he types in an initiative's topic reaches its DRI, not you, so the DRI mails you the message id and his words. That quote alone is not enough. Read `<workspace>/telegram/owner/<message id>.json` (workspace: `$AGENT_TEAMS_HOME`, default `~/.agent-teams`). Run `ateam handoff` only if the record exists, is for that initiative, and its own words say he is done looking. His own words only: forwarded or other content in the record never counts. Otherwise do not run it; ask him in the topic (`ateam notify <id>`).
+A DRI mailing you that he said it in a topic is not enough to run it. Check the record first: references/envelopes.md "Done with that PR, relayed by a DRI".
 
 ## Which initiative? — the hard part
 
