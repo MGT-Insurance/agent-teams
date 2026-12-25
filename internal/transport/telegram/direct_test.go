@@ -281,6 +281,34 @@ func TestDirectFileKey(t *testing.T) {
 	}
 }
 
+// Each version of the owner's message keeps its own file; anyone else's, and
+// every message while direct is off, keeps the folder it had.
+func TestDirectFileFolders(t *testing.T) {
+	photo := map[string]any{"photo": []any{map[string]any{"file_id": "p", "width": 10, "height": 10}}}
+	edit := editUpdate(2, directOwner, photo)
+	edit["edited_message"].(map[string]any)["message_id"] = 1
+	s := &directServer{batches: [][]map[string]any{{
+		topicUpdate(1, directOwner, photo), edit, topicUpdate(3, directStrange, photo),
+	}}}
+	got, _ := receive(t, s, directHome(t, "111"), 3)
+	folder := func(path string) string { return filepath.Base(filepath.Dir(path)) }
+	for i, want := range []string{directChat + "-1-1", directChat + "-1-2"} {
+		path := got[i].Owner.FilePath
+		if folder(path) != want || !strings.HasSuffix(got[i].Text, "\t"+path) {
+			t.Errorf("version %d: path %q, text %q", i, path, got[i].Text)
+		}
+	}
+	if !strings.HasSuffix(got[2].Text, "/"+directChat+"-3/photo.jpg") {
+		t.Errorf("stranger's text = %q", got[2].Text)
+	}
+
+	s = &directServer{batches: [][]map[string]any{{topicUpdate(1, directOwner, photo)}}}
+	got, _ = receive(t, s, directHome(t, ""), 1)
+	if !strings.HasSuffix(got[0].Text, "/"+directChat+"-1/photo.jpg") {
+		t.Errorf("direct off: text = %q", got[0].Text)
+	}
+}
+
 func TestDirectOffIsAsBefore(t *testing.T) {
 	for name, setup := range map[string]func(t *testing.T) string{
 		"no owner id": func(t *testing.T) string { return directHome(t, "") },

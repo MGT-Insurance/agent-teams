@@ -116,7 +116,7 @@ func (t *Telegram) downloadAttachment(msg *message, kind string) (string, error)
 }
 
 // saveFile downloads one file of msg's to
-// <inboxRoot>/<chat>-<msgid>/<name>. name must be a safe single path element.
+// <inboxRoot>/<chat>-<msgid><dirSuffix>/<name>. name must be a safe single path element.
 func (t *Telegram) saveFile(msg *message, fileID, name string, size int64) (string, error) {
 	if t.inboxRoot == "" {
 		return "", fmt.Errorf("inbox not configured")
@@ -134,7 +134,7 @@ func (t *Telegram) saveFile(msg *message, fileID, name string, size int64) (stri
 		return "", err
 	}
 
-	dir := filepath.Join(t.inboxRoot, strconv.FormatInt(msg.Chat.ID, 10)+"-"+strconv.Itoa(msg.MessageID))
+	dir := filepath.Join(t.inboxRoot, strconv.FormatInt(msg.Chat.ID, 10)+"-"+strconv.Itoa(msg.MessageID)+msg.dirSuffix)
 	if dir, err = filepath.Abs(dir); err != nil {
 		return "", fmt.Errorf("resolve inbox dir: %w", err)
 	}

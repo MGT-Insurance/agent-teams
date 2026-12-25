@@ -531,6 +531,9 @@ func (t *Telegram) Receive(handler func(transport.Reply) error) error {
 			if owner != nil {
 				owner.Chat, owner.MessageID, owner.UpdateID = chatIDStr, msg.MessageID, upd.UpdateID
 				owner.Sender = direct.OwnerID
+				// An edit must not overwrite the file an earlier version's
+				// text names.
+				msg.dirSuffix = "-" + strconv.Itoa(upd.UpdateID)
 				reply.Owner = owner
 				reply.OnlyDirect = edited || isContentLess(msg)
 			} else if topic && !isOwner {
@@ -1070,6 +1073,9 @@ type message struct {
 
 	// raw is the message as it came; set by UnmarshalJSON.
 	raw json.RawMessage
+	// dirSuffix keeps one version's files apart from another's; set for the
+	// owner's direct messages only.
+	dirSuffix string
 }
 
 // sticker carries the sticker's emoji, if any — the only semantic signal a
