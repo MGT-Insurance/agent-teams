@@ -18,7 +18,13 @@ const (
 
 var raised = time.Date(2026, 12, 25, 13, 1, 7, 0, time.UTC)
 
-func rec(m Message) Record { return Record{ID: testID, Initiative: "at-abc", Message: m} }
+// rec is sent after the questions were raised unless m says otherwise.
+func rec(m Message) Record {
+	if m.SentAt.IsZero() {
+		m.SentAt = raised.Add(time.Minute)
+	}
+	return Record{ID: testID, Initiative: "at-abc", Message: m}
+}
 
 func question(label, ask string) Question {
 	rest := strings.TrimPrefix(label, "gate:")
@@ -117,6 +123,14 @@ func TestTextVariants(t *testing.T) {
 		if got := Text(rec(c.msg), c.open, c.steward); got != c.want {
 			t.Errorf("%s:\ngot:\n%s\nwant:\n%s", c.name, got, c.want)
 		}
+	}
+}
+
+func TestTextSentBeforeTheQuestion(t *testing.T) {
+	got := Text(rec(Message{Text: "yes", SentAt: raised.Add(-time.Second)}), []Question{question("gate:question", "Merge?")}, true)
+	want := "Open question gate:question, raised 2026-12-25T13:01:07Z: Merge?\nThis was sent before the question, so it cannot answer it.\nAnswer in the topic:"
+	if !strings.Contains(got, want) || strings.Contains(got, "clear-gate") {
+		t.Fatal(got)
 	}
 }
 
