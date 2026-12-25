@@ -247,6 +247,9 @@ func TestDirectEdits(t *testing.T) {
 	}}}
 	got, _ := receive(t, s, home, 1)
 	r := got[0]
+	if r.Owner.FileKey != "" {
+		t.Errorf("a text edit has file key %q", r.Owner.FileKey)
+	}
 	if r.Text != "new words" || !r.OnlyDirect || r.Owner == nil || !r.Owner.Edited ||
 		r.Owner.What != "an edit of an earlier message; this is the whole new version" ||
 		!r.Owner.SentAt.Equal(time.Unix(1003, 0)) || !r.Owner.VersionAt.Equal(time.Unix(2003, 0)) {
@@ -254,6 +257,27 @@ func TestDirectEdits(t *testing.T) {
 	}
 	if s.allowed[0] != `["message","edited_message"]` {
 		t.Errorf("allowed_updates = %s", s.allowed[0])
+	}
+}
+
+// An edit that only swaps the file differs in FileKey, which is Telegram's
+// unique id and not the file id, which may change between updates.
+func TestDirectFileKey(t *testing.T) {
+	home := directHome(t, "111")
+	photo := func(id, unique string) map[string]any {
+		return map[string]any{"photo": []any{map[string]any{"file_id": id, "file_unique_id": unique, "width": 10, "height": 10}}}
+	}
+	s := &directServer{batches: [][]map[string]any{{
+		topicUpdate(1, directOwner, photo("a", "u1")),
+		editUpdate(2, directOwner, photo("b", "u1")),
+		editUpdate(3, directOwner, photo("c", "u2")),
+		topicUpdate(4, directOwner, map[string]any{"voice": map[string]any{"file_id": "v"}}),
+	}}}
+	got, _ := receive(t, s, home, 4)
+	for i, want := range []string{"u1", "u1", "u2", "v"} {
+		if key := got[i].Owner.FileKey; key != want {
+			t.Errorf("reply %d: file key %q, want %q", i, key, want)
+		}
 	}
 }
 

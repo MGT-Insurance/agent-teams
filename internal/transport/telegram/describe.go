@@ -84,6 +84,15 @@ func bytesText(n float64) string {
 	return fmt.Sprintf("%.0f KB", math.Max(1, math.Round(n/1024)))
 }
 
+// fileKey identifies a file's content: Telegram's unique id, which stays the
+// same across updates, else its file id.
+func fileKey(media rawObject) string {
+	if key := asString(media["file_unique_id"]); key != "" {
+		return key
+	}
+	return asString(media["file_id"])
+}
+
 // ownerFile is a file to download. Name is the sender's file name, else a
 // name by kind.
 type ownerFile struct {
@@ -102,11 +111,11 @@ func fileOf(media rawObject, fallback string) *ownerFile {
 }
 
 // photoDescription names the largest size the bot may download, else the
-// largest; "" when there is no usable size. The download itself is chosen by
-// downloadAttachment.
-func photoDescription(v any) string {
+// largest, with that size's fileKey; "" when there is no usable size. The
+// download itself is chosen by downloadAttachment.
+func photoDescription(v any) (string, string) {
 	sizes, _ := v.([]any)
-	var best, bestFitting string
+	var best, bestFitting, bestKey, bestFittingKey string
 	var bestArea, bestFittingArea float64
 	for _, s := range sizes {
 		p := asObject(s)
@@ -117,16 +126,16 @@ func photoDescription(v any) string {
 		}
 		what := fmt.Sprintf("a photo (%sx%s)", numberText(w), numberText(h))
 		if w*h > bestArea {
-			best, bestArea = what, w*h
+			best, bestKey, bestArea = what, fileKey(p), w*h
 		}
 		if size, _ := asNumber(p["file_size"]); size <= maxAttachmentBytes && w*h > bestFittingArea {
-			bestFitting, bestFittingArea = what, w*h
+			bestFitting, bestFittingKey, bestFittingArea = what, fileKey(p), w*h
 		}
 	}
 	if bestFitting != "" {
-		return bestFitting
+		return bestFitting, bestFittingKey
 	}
-	return best
+	return best, bestKey
 }
 
 // mediaKinds is ordered: an animation also has "document".
@@ -163,16 +172,17 @@ func position(v any) []string {
 }
 
 type messageContent struct {
-	what  string
-	facts []string
-	file  *ownerFile
+	what    string
+	fileKey string
+	facts   []string
+	file    *ownerFile
 }
 
 // contentOf is the content other than text; nil when the message has none that
 // is known. A venue also has "location", so it comes first.
 func contentOf(msg rawObject) *messageContent {
-	if what := photoDescription(msg["photo"]); what != "" {
-		return &messageContent{what: what}
+	if what, key := photoDescription(msg["photo"]); what != "" {
+		return &messageContent{what: what, fileKey: key}
 	}
 
 	for _, kind := range mediaKinds {
@@ -192,7 +202,8 @@ func contentOf(msg rawObject) *messageContent {
 			what += " (" + strings.Join(details, ", ") + ")"
 		}
 		return &messageContent{
-			what: what,
+			what:    what,
+			fileKey: fileKey(media),
 			facts: slices.Concat(
 				fact("file name", media["file_name"]),
 				fact("type", media["mime_type"]),
@@ -289,8 +300,9 @@ func describeMessage(raw json.RawMessage, edited bool) (*ownermsg.Message, *owne
 	var what string
 	var facts []string
 	var file *ownerFile
+	var key string
 	if content != nil {
-		what, facts, file = content.what, content.facts, content.file
+		what, facts, file, key = content.what, content.facts, content.file, content.fileKey
 	} else if written == "" {
 		var fields []string
 		for field := range msg {
@@ -321,6 +333,7 @@ func describeMessage(raw json.RawMessage, edited bool) (*ownermsg.Message, *owne
 		Forwarded: forwarded,
 		Edited:    edited,
 		ReplyTo:   replyExcerpt(msg),
+		FileKey:   key,
 	}
 	if forwarded && written != "" {
 		out.Other = append(out.Other, written)
