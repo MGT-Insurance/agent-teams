@@ -1,5 +1,5 @@
 // Package verbs: the unified `ateam mail` parent verb (send/inbox/list/
-// close/purge) and its 3 hidden deprecated aliases (send, inbox, debug-mail).
+// close/purge/file) and its 3 hidden deprecated aliases (send, inbox, debug-mail).
 // This is the ONE place the parent verb is wired, since it references leaf
 // types from both messaging.go and mail.go — a coupled unit that would
 // collide across files if split further. See bead agent-teams-790o.1 for the
@@ -20,6 +20,7 @@ import (
 type mailCmd struct {
 	Send   sendKong       `cmd:"" name:"send"  help:"Send a message to a recipient initiative."`
 	Inbox  inboxKong      `cmd:"" name:"inbox" help:"Read and consume unread messages for this initiative."`
+	File   mailFileKong   `cmd:"" name:"file"  help:"Save the file of one of your human's messages and print its path (cloud run only)."`
 	List   mailListKong   `cmd:"" name:"list"  help:"List recent cross-initiative mail (all statuses, including closed)."`
 	Close  mailCloseKong  `cmd:"" name:"close" help:"Close a message bead."`
 	Purge  mailPurgeKong  `cmd:"" name:"purge" help:"Permanently delete old closed message beads."`

@@ -27,6 +27,8 @@ import (
 	"github.com/mgt-insurance/agent-teams/internal/cli"
 	"github.com/mgt-insurance/agent-teams/internal/cost"
 	"github.com/mgt-insurance/agent-teams/internal/initiative"
+	"github.com/mgt-insurance/agent-teams/internal/ownermsg"
+	"github.com/mgt-insurance/agent-teams/internal/runtools"
 	"github.com/mgt-insurance/agent-teams/internal/sentlog"
 	"github.com/mgt-insurance/agent-teams/internal/transport"
 	"github.com/mgt-insurance/agent-teams/internal/workspace"
@@ -451,6 +453,9 @@ func (c *gateKong) Run(ctx *cli.Context) error {
 	if ctx == nil {
 		return fmt.Errorf("ateam gate: no context")
 	}
+	// Taken before any write, so a message sent after the question shows can
+	// never compare as older than it.
+	raisedAt := time.Now().UTC()
 	if err := gateClassApply(ctx, c); err != nil {
 		return err
 	}
@@ -549,6 +554,10 @@ func (c *gateKong) Run(ctx *cli.Context) error {
 		return runErr
 	}
 
+	if _, _, inRun := dispatcherRun(); !inRun {
+		c.recordGateTime(ctx, gateLabel, raisedAt, noteBytes)
+	}
+
 	// Inside a Dispatcher run the VM has no steward marker, so the notify path
 	// below no-ops. File the ask as a mail through the run's outbox instead.
 	// A failure warns and never fails the gate.
@@ -567,7 +576,7 @@ func (c *gateKong) Run(ctx *cli.Context) error {
 			})
 		}
 		askText = prependScreenshotLines(askText, uiBeads)
-		if err := appendOutboxOp(newGateMailOp(c.ID, c.Kind, askText)); err != nil {
+		if err := appendOutboxOp(newGateMailOp(c.ID, c.Kind, pr, askText)); err != nil {
 			fmt.Fprintf(ctx.Stderr, "ateam gate: warning: outbox mail failed (gate still recorded): %v\n", err)
 		}
 	}
@@ -618,14 +627,37 @@ func (c *gateKong) Run(ctx *cli.Context) error {
 	return nil
 }
 
+// recordGateTime keeps when this gate was raised and what it asks, which
+// clear-gate --answer checks on a laptop. A failure warns: the gate stands.
+func (c *gateKong) recordGateTime(ctx *cli.Context, label string, raised time.Time, note []byte) {
+	if ctx.Home == "" {
+		return
+	}
+	ask := c.Decision
+	if ask == "" {
+		ask, _, _ = strings.Cut(strings.TrimSpace(string(note)), "\n")
+	}
+	question := ownermsg.Question{Label: label, Ask: strings.TrimSpace(ask), Raised: raised}
+	if err := ownermsg.RecordGate(ctx.Home, c.ID, question); err != nil {
+		fmt.Fprintf(ctx.Stderr, "ateam gate: warning: could not record when the gate was raised (gate still recorded): %v\n", err)
+	}
+}
+
 // ── clear-gate ────────────────────────────────────────────────────────────────
 
 // clearGateKong is the kong-converted form of clear-gate.
-// Takes a positional <id>, an optional --file flag, and an optional --pr
-// discriminator (docs/multi-pr-contract.md §3).
+// Takes a positional <id>, optional --file and --answer flags, and an optional
+// --pr discriminator (docs/multi-pr-contract.md §3).
 type clearGateKong struct {
 	ID   string `arg:"" name:"id"  help:"Initiative ID."`
 	File string `name:"file"       help:"Path to response file (optional)."`
+
+	// Answer is a pointer so that `--answer ""` is refused, not read as a
+	// plain clear.
+	Answer *string `name:"answer" help:"Id of your human's message that answers the gate, from ateam mail inbox."`
+
+	// Kind names the answered gate exactly, with --pr, on a laptop.
+	Kind string `name:"kind" help:"With --answer outside a cloud run: the answered gate is gate:<kind>, or gate:<kind>:<pr> with --pr (question, review or live-test-review)."`
 
 	// PR scopes the clear to ONE PR's gate/handoff labels, fixing
 	// agent-teams-ssib.4's over-wipe: without --pr, clearing one PR's gate
@@ -635,7 +667,11 @@ type clearGateKong struct {
 	// §9's H -> U / R -> U transitions still get exactly the unconditional
 	// clear they depend on; --pr is surgical (one PR only), bare is total
 	// (every PR).
-	PR string `name:"pr" help:"Full PR URL to scope the clear to one PR's gate; omitted clears every gate/handoff label on the initiative, bare and per-PR (unconditional)."`
+	PR string `name:"pr" help:"Full PR URL to scope the clear to one PR's gate; omitted clears every gate/handoff label on the initiative, bare and per-PR. With --answer, only the label of the answered gate is removed."`
+
+	// Test seams for the laptop answer; nil means the production one.
+	topicLine   func(ctx *cli.Context, id, line string) error `kong:"-"`
+	stewardNote func(ctx *cli.Context, file string) error     `kong:"-"`
 }
 
 // Run satisfies the kong runner interface; ctx is injected via kong.Bind.
@@ -650,6 +686,30 @@ func (c *clearGateKong) Run(ctx *cli.Context) error {
 		if _, err := os.Stat(c.File); err != nil {
 			return cli.Usagef("ateam clear-gate: file not found: %s", c.File)
 		}
+	}
+	_, _, inCloudRun := dispatcherRun()
+	if c.Kind != "" && (c.Answer == nil || inCloudRun) {
+		return cli.Usagef("ateam clear-gate: --kind only goes with --answer, outside a Dispatcher cloud run")
+	}
+	// Before any bd write: a refused answer changes nothing.
+	var answered answeredGate
+	var local *localAnswer
+	switch {
+	case c.Answer == nil:
+	case inCloudRun:
+		gate, err := c.recordAnswer(ctx)
+		if err != nil {
+			return err
+		}
+		answered = gate
+	default:
+		a, err := c.recordLocalAnswer(ctx)
+		if err != nil {
+			return err
+		}
+		local, answered = a, a.gate()
+	}
+	if c.File != "" {
 		out, err := ctx.BD.Run("comment", c.ID, "--file="+c.File)
 		if out != "" {
 			fmt.Fprintln(ctx.Stdout, out)
@@ -659,10 +719,24 @@ func (c *clearGateKong) Run(ctx *cli.Context) error {
 		}
 	}
 
-	if c.PR == "" {
-		return c.clearBareLegacy(ctx)
+	clearLabels := c.clearBareLegacy
+	switch {
+	case c.Answer != nil:
+		// The reply, not --pr, says which gate the message answered.
+		clearLabels = func(ctx *cli.Context) error { return c.clearAnswered(ctx, answered) }
+	case c.PR != "":
+		clearLabels = c.clearOnePR
 	}
-	return c.clearOnePR(ctx)
+	if err := clearLabels(ctx); err != nil {
+		return err
+	}
+	if local != nil {
+		c.finishLocalAnswer(ctx, local)
+	}
+	if _, inRun := runtools.FromEnv(); inRun && c.Answer == nil {
+		fmt.Fprintln(ctx.Stderr, plainClearHint)
+	}
+	return nil
 }
 
 // clearBareLegacy is the unconditional whole-initiative reset for the
@@ -781,7 +855,13 @@ func (c *clearGateKong) clearOnePR(ctx *cli.Context) error {
 	if err != nil {
 		return err
 	}
+	return c.removeHumanIfUngated(ctx)
+}
 
+// removeHumanIfUngated removes the "human" label once no gate label is left,
+// bare or for any PR. With --answer it removes the gate-class:* labels in that
+// same case, and only the labels that are there.
+func (c *clearGateKong) removeHumanIfUngated(ctx *cli.Context) error {
 	issueAfter, err := bd.ShowIssue(ctx.BD, c.ID)
 	if err != nil {
 		// Can't verify whether another PR is still gated without reading
@@ -795,7 +875,19 @@ func (c *clearGateKong) clearOnePR(ctx *cli.Context) error {
 	if anyGateLabelRemains(issueAfter.Labels) {
 		return nil
 	}
-	out, err = ctx.BD.Run("label", "remove", c.ID, "human")
+	args := []string{"label", "remove", c.ID, "human"}
+	if c.Answer != nil {
+		args = []string{"update", c.ID}
+		for _, l := range issueAfter.Labels {
+			if l == "human" || strings.HasPrefix(l, gateClassLabelPrefix) {
+				args = append(args, "--remove-label", l)
+			}
+		}
+		if len(args) == 2 {
+			return nil
+		}
+	}
+	out, err := ctx.BD.Run(args...)
 	if out != "" {
 		fmt.Fprintln(ctx.Stdout, out)
 	}
@@ -956,6 +1048,9 @@ func (c *closeKong) Run(ctx *cli.Context) error {
 // here — closing them is unchanged. There is no override flag; a human who
 // truly needs to drop a message uses `ateam mail close <msg>` instead.
 //
+// Any initiative also refuses while a message of its owner's is unread. Other
+// unread mail on a work initiative does not block.
+//
 // Returns the issue it read so the post-close steps reuse it.
 func (c *closeKong) refuseIfUnreadReviewMail(ctx *cli.Context) (bd.Issue, error) {
 	issue, err := bd.ShowIssue(ctx.BD, c.ID)
@@ -966,7 +1061,7 @@ func (c *closeKong) refuseIfUnreadReviewMail(ctx *cli.Context) (bd.Issue, error)
 		return bd.Issue{}, fmt.Errorf("ateam close: reading %s: %w", c.ID, err)
 	}
 	if _, ok := initiative.ReviewPRURL(issue); !ok {
-		return issue, nil
+		return issue, c.refuseIfUnreadOwnerMail(ctx)
 	}
 	messages, err := unreadMailFor(ctx, c.ID)
 	if err != nil {
@@ -976,6 +1071,29 @@ func (c *closeKong) refuseIfUnreadReviewMail(ctx *cli.Context) (bd.Issue, error)
 		return issue, nil
 	}
 	return bd.Issue{}, fmt.Errorf("ateam close: %s has %d unread message(s); run ateam mail inbox and handle them", c.ID, len(messages))
+}
+
+// refuseIfUnreadOwnerMail refuses while the initiative has unread mail from
+// its owner. A machine whose relay never recorded a message has none, and is
+// not asked.
+func (c *closeKong) refuseIfUnreadOwnerMail(ctx *cli.Context) error {
+	if !ownermsg.Used(ctx.Home) {
+		return nil
+	}
+	messages, err := unreadMailFor(ctx, c.ID)
+	if err != nil {
+		return fmt.Errorf("ateam close: checking unread mail: %w", err)
+	}
+	var ids []string
+	for _, m := range messages {
+		if senderFromNotes(m.Notes) == ownermsg.MailSender {
+			ids = append(ids, m.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	return fmt.Errorf("ateam close: %s has %d unread message(s) from your human (%s); run ateam mail inbox and handle them, or drop one with ateam mail close <id>", c.ID, len(ids), strings.Join(ids, ", "))
 }
 
 // closeSignalFarewell is posted into the initiative's Telegram topic (if

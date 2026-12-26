@@ -151,8 +151,13 @@ func (g *gateClassAfterGate) apply() {
 // gateClassClear arranges for clear-gate to drop gate-class:* labels without
 // an extra bd call: it wraps ctx.BD so that when a `bd show` during this clear
 // reports such labels, the next `bd update <id>` also removes them. A clear on
-// a gate with no gate-class label sees identical bd calls to before.
+// a gate with no gate-class label sees identical bd calls to before. With
+// --answer it does nothing: the class labels stay while any gate is open, so
+// removeHumanIfUngated drops them.
 func gateClassClear(ctx *cli.Context, c *clearGateKong) error {
+	if c.Answer != nil {
+		return nil
+	}
 	ctx.BD = &gateClassCleaner{inner: ctx.BD}
 	return nil
 }

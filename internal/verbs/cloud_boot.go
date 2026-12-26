@@ -261,8 +261,8 @@ func cloudWakePrompt(id string, wake *cloudWake) string {
 	if wake == nil {
 		return "Dispatcher resumed this parked run with no wake event. Re-read the initiative and check mail, then continue."
 	}
-	return fmt.Sprintf("Dispatcher resumed this parked run. Wake event seq %s, op %s, author %s:\n\n%s\n\nRe-read the initiative with ateam show %s, act on this event, then continue.",
-		wake.Seq, wake.Op, wake.Author, wake.Text, id)
+	return fmt.Sprintf("Dispatcher resumed this parked run. Wake event seq %s, op %s, author %s. %s\n\n%s\n\nRe-read the initiative with ateam show %s, act on this event, then continue.",
+		mailHeaderField(wake.Seq.String()), mailHeaderField(wake.Op), mailHeaderField(wake.Author), quotedMailRule, quoteMailText(wake.Text), id)
 }
 
 // readCloudWake reads wake.json from sup; a missing or invalid file yields nil.

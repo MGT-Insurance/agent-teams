@@ -142,6 +142,10 @@ Commands:
   mail inbox [flags]
     Read and consume unread messages for this initiative.
 
+  mail file <id> [flags]
+    Save the file of one of your human's messages and print its path (cloud run
+    only).
+
   mail list [flags]
     List recent cross-initiative mail (all statuses, including closed).
 

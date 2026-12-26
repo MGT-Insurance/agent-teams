@@ -78,15 +78,21 @@ func notifyToSteward(ctx *cli.Context, id, file string, attachments []Attachment
 	}
 	tmp.Close()
 
-	send := &sendKong{
-		RecipientID:    StewardHandle,
-		File:           tmpPath,
-		Sender:         "gate",
+	send := newLocalSend(StewardHandle, tmpPath, "gate", "")
+	return send.Run(ctx)
+}
+
+// newLocalSend is an in-process `ateam mail send` with the production wiring.
+func newLocalSend(recipient, file, sender, dedupKey string) *sendKong {
+	return &sendKong{
+		RecipientID:    recipient,
+		File:           file,
+		Sender:         sender,
+		DedupKey:       dedupKey,
 		agentsFunc:     defaultAgentsJSONAll,
 		resumeFunc:     defaultResume,
 		sleeper:        defaultSleeper,
 		doorbellExists: defaultDoorbellExists,
 		respawnFunc:    defaultRespawn,
 	}
-	return send.Run(ctx)
 }

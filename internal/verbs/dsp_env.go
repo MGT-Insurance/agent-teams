@@ -68,16 +68,21 @@ type outboxMailOp struct {
 }
 
 // newGateMailOp builds the mail op for a gate on initiative id. The body
-// carries no agent: header; a "class:" line follows "kind:" only for an outsider initiative (gateClassApply). It truncates ask to maxGateOutboxAskRunes runes.
-func newGateMailOp(id, kind, ask string) outboxMailOp {
+// carries no agent: header; a "class:" line follows "kind:" only for an outsider initiative (gateClassApply),
+// and a "pr:" line only for a gate about one PR (pr is its full URL, else ""). It truncates ask to maxGateOutboxAskRunes runes.
+func newGateMailOp(id, kind, pr, ask string) outboxMailOp {
 	if r := []rune(ask); len(r) > maxGateOutboxAskRunes {
 		ask = string(r[:maxGateOutboxAskRunes])
+	}
+	prLine := ""
+	if pr != "" {
+		prLine = "pr: " + pr + "\n"
 	}
 	return outboxMailOp{
 		Op:    "file",
 		Type:  "mail",
 		Title: id + ": " + kind + " gate",
-		Body:  "initiative: " + id + "\nkind: " + kind + "\n" + gateMailClassLine(id) + "---\n" + ask,
+		Body:  "initiative: " + id + "\nkind: " + kind + "\n" + gateMailClassLine(id) + prLine + "---\n" + ask,
 	}
 }
 
@@ -113,6 +118,23 @@ func newPeerMailOp(to, run, body string) outboxPeerMailOp {
 		body = string(r[:maxGateOutboxAskRunes])
 	}
 	return outboxPeerMailOp{Op: "mail", To: to, Run: run, Body: body}
+}
+
+// outboxAskPoOp is the outbox line that asks the Dispatcher to give a question
+// to the run's product owner: {"op":"ask-po","body":...}. It names no PO and no
+// initiative. The field order is part of the Dispatcher contract.
+type outboxAskPoOp struct {
+	Op   string `json:"op"`
+	Body string `json:"body"`
+}
+
+// newAskPoOp builds the ask-po op. It truncates body to maxGateOutboxAskRunes
+// runes.
+func newAskPoOp(body string) outboxAskPoOp {
+	if r := []rune(body); len(r) > maxGateOutboxAskRunes {
+		body = string(r[:maxGateOutboxAskRunes])
+	}
+	return outboxAskPoOp{Op: "ask-po", Body: body}
 }
 
 // outboxAckOp is the outbox line that acknowledges run messages:

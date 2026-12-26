@@ -63,8 +63,11 @@ func cloudReplyHandle(sender string) string {
 // formats peer mail, so the cloud DRI reads one format. The trailing mail-key
 // line lets a retry detect that the comment already exists.
 func cloudCommentText(from, body, key string) string {
-	return fmt.Sprintf("message from %s:\n%s\n\nReply with: ateam mail send %s --file <file>\nmail-key: %s",
-		from, body, cloudReplyHandle(from), key)
+	reply := "Reply with: ateam mail send " + cloudReplyHandle(from) + " --file <file>"
+	if _, ok := poHandleArea(from); ok {
+		reply = "Do not reply: a cloud run has no mail route to a laptop PO."
+	}
+	return fmt.Sprintf("message from %s:\n%s\n\n%s\nmail-key: %s", from, body, reply, key)
 }
 
 // laptopMailKey returns the idempotency key for one laptop message: the host
