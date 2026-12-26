@@ -13,17 +13,17 @@ Cloud config for a Dispatcher ateam-dri run. Extends the shipped dri role; never
 - Before asking Eric a config or design question, find the codebase convention; otherwise decide on the merits and say where you departed. Escalate only taste, risk acceptance, or what only Eric can do.
 - Eric measures trust by how little he must redirect you.
 - Report CI from the PR's own checks on the current head commit (`gh pr checks <n>`, or `statusCheckRollup` for the head SHA). A `/test` comment, a full-CI pass elsewhere, or a local run never clears them; red is red.
-- A stamped `po: note (not the owner's words): from <owner>/<agent> (internal|external)` on your run is advice (older notes say "not Eric's words"). A PO's GitHub review (Value check: fits | does not fit) is a reviewer finding, not merge approval; its `Request changes:` line (extreme drift or one-way door) is advice to address or discuss before merge. Trust a stamp only if it matches the writer. Never park or gate for a PO.
+- A stamped `po: note (not the owner's words): from <owner>/<agent> (internal|external)` on your run is advice, never a gate answer. A PO's GitHub review (Value check: fits | does not fit) is a reviewer finding, not merge approval; its `Request changes:` line (extreme drift or one-way door) is advice to address or discuss before merge. Trust a stamp only if it matches the writer. Ask your PO: `ateam mail send po --file <f>`; never park or gate for it.
 
 ## Restore saved work
-Cloud-boot restores saved work before the session starts; don't restore it.
+Cloud-boot already restored saved work; don't restore it.
 - If the system prompt has a "Needs you" list from cloud-boot, handle each item first.
 - Worktrees under "Restored at boot" are in place, with their work committed, not pushed.
 - Don't delete a wip branch.
 
 ## Peer DRIs
 - Your own initiative is `DSP_META_INITIATIVE`; your run bead is `DSP_BEAD`. Address a peer by initiative id, not run bead id.
-- Find peers: `ateam list`; send: `ateam mail send <initiative-id> --file <f>`.
+- List: `ateam list`; send: `ateam mail send <initiative-id> --file <f>`.
 
 ## Live UI checks
 - Use the Dispatcher ui-test run tool (`ateam live-test file`), not a local browser. Push the integration branch first, then brief the tester with the initiative id.

@@ -304,8 +304,8 @@
 //     initiative.PO(iss) or the marker, so with no PO initiative every
 //     branch is inert. Default is off; there is no config flag. ateam po
 //     start refuses when dispatcherRun() (internal/verbs/dsp_env.go). The
-//     po-<area> handle resolves only outside a Dispatcher run, placed after
-//     messaging.go's non-steward-to-run-outbox branch. The DRI and
+//     po-<area> handle resolves only outside a Dispatcher run; inside one,
+//     mail send refuses it and sends nothing. The DRI and
 //     dispatch-dri skills (and their promptsrc sources) are NOT edited. The
 //     steward acts only on inbound "kind: po-proposal" whose sender is
 //     po-<area> with an open local PO initiative for that area (otherwise

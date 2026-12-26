@@ -121,23 +121,23 @@ func TestPODefaultOff_MailSendNeverLooksUpAPO(t *testing.T) {
 	}
 }
 
-// Inside a Dispatcher run po-<area> is a plain peer id: it takes the run
-// outbox path and nothing local is looked up or written.
-func TestPODefaultOff_MailToPOHandleInRunUsesOutbox(t *testing.T) {
+// Inside a Dispatcher run po-<area> names no one: it is refused, and nothing
+// local is looked up or written. The fixture holds a cloud initiative of that
+// id so that a fall-through to the peer outbox would show.
+func TestPODefaultOff_MailToPOHandleInRunIsRefused(t *testing.T) {
 	e, bdCalls := peerSendEnv(t, bd.Issue{ID: "po-x", Status: "open", Description: "where: run:dsp-peer9\n"})
 	e.ctx.BD.(*fakeBD).runJSONFn = func(dst any, args ...string) error {
 		t.Errorf("in a run, po-<area> must not trigger a local bd query: %v", args)
 		return nil
 	}
-	if err := sendPeer(e, "po-x", "hello"); err != nil {
-		t.Fatal(err)
+	err := sendPeer(e, "po-x", "hello")
+	want := `address your product owner as "po", not "po-x"; nothing sent`
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("err = %v, want it to contain %q", err, want)
 	}
-	want := `{"op":"mail","to":"po-x","run":"dsp-peer9","body":"hello"}` + "\n"
-	if got := e.helperStdin(); got != want {
-		t.Errorf("outbox line:\n got %q\nwant %q", got, want)
-	}
-	if *bdCalls != 1 {
-		t.Errorf("bd calls = %d, want 1 (the peer lookup only)", *bdCalls)
+	assertNothingSent(t, e)
+	if *bdCalls != 0 {
+		t.Errorf("bd calls = %d, want 0", *bdCalls)
 	}
 }
 

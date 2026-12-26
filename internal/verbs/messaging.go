@@ -36,6 +36,10 @@ const whereRunPrefix = "run:"
 // (docs/hosted-beads.md F7).
 const toHostLabelPrefix = "to-host:"
 
+// askPORecipient is the reserved recipient a cloud run uses to ask its product
+// owner. The Dispatcher, not ateam, finds which PO that is.
+const askPORecipient = "po"
+
 // deafProbeWait is the MAXIMUM time send waits for an idle recipient's watcher
 // to consume the doorbell before treating the recipient as deaf and respawning
 // it. send returns as soon as the doorbell is gone, polling every deafProbePoll.
@@ -67,7 +71,7 @@ func remoteInitiative(home string, f initiative.Fields) bool {
 // DI fields are tagged kong:"-" so kong ignores them; tests substitute fakes
 // without touching the struct registration.
 type sendKong struct {
-	RecipientID        string `arg:"" name:"recipient-initiative-id" help:"Initiative ID of the recipient."`
+	RecipientID        string `arg:"" name:"recipient-initiative-id" help:"Initiative ID of the recipient, or \"po\" to ask this run's product owner (cloud runs only)."`
 	File               string `name:"file"   help:"Path to the message body file. Exactly one of --file and --body."`
 	Body               string `name:"body"   help:"Message text inline, instead of --file. Exactly one of --file and --body."`
 	Sender             string `name:"sender" help:"Sender identifier (default: steward when sent from the steward session, else git user.name)."`
@@ -129,6 +133,19 @@ func (c *sendKong) Run(ctx *cli.Context) error {
 	// File must exist.
 	if _, err := os.Stat(c.File); err != nil {
 		return cli.Usagef("ateam send: file not found: %s", c.File)
+	}
+
+	// "po" goes through the run outbox. po-<area> names a PO on a laptop, so
+	// from a run it would only queue there unread.
+	_, _, inDispatcherRun := dispatcherRun()
+	if c.RecipientID == askPORecipient {
+		if !inDispatcherRun {
+			return cli.Usagef("ateam send: %q works only in a cloud run; for a local PO use %s<area>; nothing sent", askPORecipient, initiative.POHandlePrefix)
+		}
+		return c.sendAskPOThroughOutbox(ctx)
+	}
+	if _, ok := poHandleArea(c.RecipientID); ok && inDispatcherRun {
+		return fmt.Errorf("ateam send: from a Dispatcher run, address your product owner as %q, not %q; nothing sent", askPORecipient, c.RecipientID)
 	}
 
 	// Inside a Dispatcher run, mail to the steward goes through the run outbox:
@@ -409,6 +426,23 @@ func (c *sendKong) sendStewardThroughOutbox(ctx *cli.Context) error {
 		return fmt.Errorf("ateam send: outbox: %w", err)
 	}
 	fmt.Fprintln(ctx.Stdout, "sent to steward through the run outbox")
+	return nil
+}
+
+// sendAskPOThroughOutbox appends a question for this run's product owner to the
+// run outbox. An empty file is refused and nothing is written.
+func (c *sendKong) sendAskPOThroughOutbox(ctx *cli.Context) error {
+	text, err := os.ReadFile(c.File)
+	if err != nil {
+		return fmt.Errorf("ateam send: read %s: %w", c.File, err)
+	}
+	if len(text) == 0 {
+		return fmt.Errorf("ateam send: %s is empty; nothing sent", c.File)
+	}
+	if err := appendOutboxOp(newAskPoOp(string(text))); err != nil {
+		return fmt.Errorf("ateam send: outbox: %w", err)
+	}
+	fmt.Fprintln(ctx.Stdout, "sent to your product owner through the run outbox; keep working, the answer arrives as mail. It is advice. Do not reply with thanks.")
 	return nil
 }
 
