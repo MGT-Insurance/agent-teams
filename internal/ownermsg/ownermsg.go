@@ -315,7 +315,6 @@ type Answer struct {
 	Label   string    `json:"label"`
 	Raised  time.Time `json:"raised"`
 	At      time.Time `json:"at"`
-	Topic   bool      `json:"topic"`
 	Steward bool      `json:"steward"`
 }
 

@@ -669,9 +669,8 @@ type clearGateKong struct {
 	// (every PR).
 	PR string `name:"pr" help:"Full PR URL to scope the clear to one PR's gate; omitted clears every gate/handoff label on the initiative, bare and per-PR. With --answer, only the label of the answered gate is removed."`
 
-	// Test seams for the laptop answer; nil means the production one.
-	topicLine   func(ctx *cli.Context, id, line string) error `kong:"-"`
-	stewardNote func(ctx *cli.Context, file string) error     `kong:"-"`
+	// Test seam for the laptop answer; nil means the production one.
+	stewardNote func(ctx *cli.Context, file string) error `kong:"-"`
 }
 
 // Run satisfies the kong runner interface; ctx is injected via kong.Bind.

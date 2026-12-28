@@ -190,11 +190,11 @@ func TestRecords(t *testing.T) {
 	if created, err := CreateAnswer(home, id, a); err != nil || !created {
 		t.Fatal(created, err)
 	}
-	a.Topic = true
+	a.Steward = true
 	if err := UpdateAnswer(home, id, a); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := LoadAnswer(home, id); err != nil || !got.Topic {
+	if got, err := LoadAnswer(home, id); err != nil || !got.Steward {
 		t.Fatal(got, err)
 	}
 
