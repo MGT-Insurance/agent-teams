@@ -120,7 +120,7 @@ func (c *clearGateKong) recordLocalAnswer(ctx *cli.Context) (*localAnswer, error
 			}
 			stillOpen, a.ask = true, q.Ask
 		}
-		done := previous.Topic && previous.Steward
+		done := previous.Steward
 		if other || (!stillOpen && done && len(match) > 0) {
 			return refuse("message %s already answered %s; it cannot answer another question", id, previous.Label)
 		}
@@ -176,8 +176,8 @@ func (c *clearGateKong) recordLocalAnswer(ctx *cli.Context) (*localAnswer, error
 	return &localAnswer{record: record, answer: answer, ask: q.Ask}, nil
 }
 
-// finishLocalAnswer posts the topic line and tells the steward, each once. A
-// failure warns: the gate is already cleared, and the same command retries.
+// finishLocalAnswer tells the steward, once. A failure warns: the gate is
+// already cleared, and the same command retries.
 func (c *clearGateKong) finishLocalAnswer(ctx *cli.Context, a *localAnswer) {
 	id := a.record.ID
 	fmt.Fprintf(ctx.Stdout, "%s of %s answered with message %s\n", a.answer.Label, c.ID, id)
@@ -189,13 +189,6 @@ func (c *clearGateKong) finishLocalAnswer(ctx *cli.Context, a *localAnswer) {
 		if err != nil {
 			fmt.Fprintf(ctx.Stderr, "ateam clear-gate: warning: %s: %v; run the command again\n", what, err)
 		}
-	}
-	if !a.answer.Topic {
-		post := c.topicLine
-		if post == nil {
-			post = defaultTopicLine
-		}
-		done("the topic line was not posted", post(ctx, c.ID, fmt.Sprintf("Taken as your answer for %s.", c.ID)), &a.answer.Topic)
 	}
 	if !a.answer.Steward {
 		var err error

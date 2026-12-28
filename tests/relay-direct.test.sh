@@ -306,10 +306,10 @@ gated || fail 3 "a refused answer cleared the gate"
 
 (cd "$WT" && $command) >/dev/null
 if gated; then fail 3 "the gate label is still there"; fi
-topic_line "Taken as your answer for $ID." || fail 3 "no topic line"
+if topic_line "Taken as your answer"; then fail 3 "clear-gate posted in the topic"; fi
 steward_has "<<<steward-answered initiative:$ID>>>" || fail 3 "no steward note"
 steward_has "own| yes" || fail 3 "the steward note does not quote the answer"
-echo "PASS 3: the printed command cleared the gate, posted the topic line and told the steward; an older message and a forward were refused"
+echo "PASS 3: the printed command cleared the gate and told the steward with no topic line; an older message and a forward were refused"
 }
 
 # ── 4: kill -9 after the record, and after the mail ──

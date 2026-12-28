@@ -48,7 +48,7 @@ Answer in the topic, or reply to the question. The DRI reads your message with t
 ateam clear-gate <initiative-id> --answer <message-id> [--pr <url>] [--kind question|review|live-test-review]
 ```
 
-The command checks that the message is yours, is for this initiative, has words of your own (a forward cannot answer), and was sent after the question was raised. It then clears that one question, posts "Taken as your answer" in the topic, and tells the Steward so it can record the verdict. If the DRI cannot tell what you meant, it asks you in the topic and leaves the question open.
+The command checks that the message is yours, is for this initiative, has words of your own (a forward cannot answer), and was sent after the question was raised. It then clears that one question and tells the Steward so it can record the verdict. If the DRI cannot tell what you meant, it asks you in the topic and leaves the question open.
 
 A question raised before the upgrade cannot be answered this way; the DRI raises it again.
 
