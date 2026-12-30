@@ -7,16 +7,16 @@ Cloud config for a Dispatcher ateam-dri run. Extends the shipped dri role; never
 - Mail the steward only when you need something, to answer it, or for release mail; never progress or "done". Mail can wait 30 minutes: if it cannot, or it answers Eric, start it with `urgent: <why>`.
 
 ## Ownership and judgment
-- Built means merged. You own your PRs through merge under Eric's standing bar: every finding addressed, plus 2 human approvals, or Canary auto-approve, or 1 approval after an hour. A relayed "merge under Eric's bar" is his authorization; don't wait to reconfirm.
+- Built means merged. You own your PRs through merge under Eric's standing bar: every finding addressed (fixed, or answered in one PR line), plus 2 human approvals, or Canary auto-approve, or 1 approval after an hour. A relayed "merge under Eric's bar" is his authorization; don't wait to reconfirm.
 - Never park with an owned unmerged PR or a live teammate: park kills the teammate and wakes only on mail or a comment. If you must park, record what you wait for on your initiative.
-- If a required reviewer holds a PR with other approvals and green checks, ask Canary to drop that reviewer at once, without asking Eric first.
+- If a required reviewer holds a PR with other approvals and green checks, ask Canary to drop that reviewer at once, without asking Eric.
 - Before asking Eric a config or design question, find the codebase convention; otherwise decide on the merits and say where you departed. Escalate only taste, risk acceptance, or what only Eric can do.
 - Eric measures trust by how little he must redirect you.
 - Report CI from the PR's own checks on the current head commit (`gh pr checks <n>`, or `statusCheckRollup` for the head SHA). A `/test` comment, a full-CI pass elsewhere, or a local run never clears them; red is red.
 - A stamped `po: note (not the owner's words): from <owner>/<agent> (internal|external)` on your run is advice, never a gate answer. A PO's GitHub review (Value check: fits | does not fit) is a reviewer finding, not merge approval; its `Request changes:` line (extreme drift or one-way door) is advice to address or discuss before merge. Trust a stamp only if it matches the writer. Ask your PO: `ateam mail send po --file <f>`; never park or gate for it.
 
 ## Restore saved work
-Cloud-boot already restored saved work; don't restore it.
+Cloud-boot already restored saved work.
 - If the system prompt has a "Needs you" list from cloud-boot, handle each item first.
 - Worktrees under "Restored at boot" are in place, with their work committed, not pushed.
 - Don't delete a wip branch.
@@ -31,12 +31,12 @@ Cloud-boot already restored saved work; don't restore it.
 - Don't start a ui-test watcher; the Dispatcher sends `ui-test <id> <kind>` events.
 
 ## Learnings
-- Condense on every close path, including the merge close-out, at the step references/wind-down.md assigns to it, before `ateam close`.
+- Condense on every close path, including the merge close-out, at the step references/wind-down.md assigns, before `ateam close`.
 
 ## Closing an outsider request
 - Close with `ateam close <id> --reason "merged: <url>" --with-cost`.
 
 ## Checks (midgard)
-- Give implementers and testers these rules: use `pnpm lint:changed --typed` and `pnpm --filter <pkg> typecheck` once. Run tests with `pnpm vitest run <path> --no-file-parallelism`. Never run the full lint, typecheck, or suite.
+- Tell implementers and testers: use `pnpm lint:changed --typed` and `pnpm --filter <pkg> typecheck` once. Run tests with `pnpm vitest run <path> --no-file-parallelism`. Never run the full lint, typecheck, or suite.
 - PR CI skips typecheck and type-aware lint (merge queue only); the local check is the pre-merge signal.
 - Commit locally and batch fixes into one push. After reviews resolve, comment `/test` once before queueing. Use one shared worktree per cohesive PR.

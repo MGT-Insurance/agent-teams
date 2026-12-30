@@ -3,6 +3,11 @@
    > steward: note (not Eric's words): plan gate <ref> arrived without a plan-page URL. Publish the plan page and raise the gate again with the URL as the first line of --context-file. This does not answer the gate.
 
    The re-raised gate arrives as an ordinary steward-gate, URL included.
+4b. **Review gate with an open Canary finding.** For a `kind:review` gate, read Canary's latest PR comment: `gh pr view <n> --repo <o>/<r> --json comments --jq '[.comments[] | select(.author.login|test("canary"))] | last | .body'`. No body means the repo has no Canary review: skip 4b. If a ❌ or ⚠️ finding has no fix and no reply in the PR, do NOT run steps 1-4 yet. Send the DRI this text with `ateam mail send <initiative-id> --file <f> --sender steward`:
+
+   > steward: note (not Eric's words): review gate <ref> has an unanswered Canary finding (<finding title>). Fix it or reply once in the PR, then raise the gate again. This does not answer the gate.
+
+   The re-raised gate arrives as an ordinary steward-gate. If it still has that finding unanswered, run steps 1-4 anyway and name the finding in the escalation. Hold at most once per gate.
 5. **`kind:live-test-review`**: read the N attachment lines after the header (`<photo|document><TAB><path>` — frozen, never guess: references/envelopes.md / `internal/verbs/steward_seams.go`). Fan out one send per attachment, then the body — never an album/`sendMediaGroup`:
    ```bash
    ateam notify <id> --image    <photo-path>    --file <basename-file>  # per photo
