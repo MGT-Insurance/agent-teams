@@ -2,11 +2,13 @@ package verbs
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mgt-insurance/agent-teams/internal/cli"
 )
@@ -15,6 +17,18 @@ import (
 type fakeWTGit struct {
 	repoRootFn  func(dir string) (string, error)
 	commonDirFn func(dir string) (string, error)
+	gitDirFn    func(dir string) (string, error)
+}
+
+func (f *fakeWTGit) GitDir(dir string) (string, error) {
+	if f.gitDirFn != nil {
+		return f.gitDirFn(dir)
+	}
+	gd := filepath.Join(dir, ".git")
+	if err := os.MkdirAll(gd, 0o755); err != nil {
+		return "", err
+	}
+	return gd, nil
 }
 
 func (f *fakeWTGit) RepoRoot(dir string) (string, error) {
@@ -476,4 +490,149 @@ func slugifyBasename(p string) string {
 		}
 	}
 	return s
+}
+
+// ---- lock serialization and background report mode ---------------------------
+
+// wtSetupFixture wires a configured hook script for one temp worktree.
+func wtSetupFixture(t *testing.T, script string) (home, wtDir string, fg *fakeWTGit) {
+	t.Helper()
+	home = t.TempDir()
+	repoRoot := t.TempDir()
+	wtDir = t.TempDir()
+	scriptPath := filepath.Join(t.TempDir(), "setup.sh")
+	writeTinyScript(t, scriptPath, "#!/bin/sh\n"+script+"\n")
+	writeHookFile(t, home, slugifyBasename(repoRoot), scriptPath)
+	fg = &fakeWTGit{
+		repoRootFn:  func(string) (string, error) { return repoRoot, nil },
+		commonDirFn: func(string) (string, error) { return filepath.Join(repoRoot, ".git"), nil },
+	}
+	return home, wtDir, fg
+}
+
+func TestWorktreeSetup_ConcurrentRunsSerialize(t *testing.T) {
+	counter := filepath.Join(t.TempDir(), "counter")
+	home, wtDir, fg := wtSetupFixture(t, "echo start >> "+counter+"; sleep 1; echo end >> "+counter)
+
+	var errs [2]*bytes.Buffer
+	done := make(chan error, 2)
+	for i := range errs {
+		ctx, _, stderr := makeWTCtx(home)
+		errs[i] = stderr
+		cmd := &worktreeSetupKong{git: fg, runner: defaultCmdRunner, WtPath: wtDir}
+		go func() { done <- cmd.Run(ctx) }()
+		time.Sleep(300 * time.Millisecond)
+	}
+	for range errs {
+		if err := <-done; err != nil {
+			t.Fatalf("run: %v", err)
+		}
+	}
+
+	data, err := os.ReadFile(counter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Fields(string(data)); strings.Join(got, ",") != "start,end,start,end" {
+		t.Errorf("runs overlapped: %v", got)
+	}
+	waiting := 0
+	for _, e := range errs {
+		waiting += strings.Count(e.String(), "another setup is running for")
+	}
+	if waiting != 1 {
+		t.Errorf("waiting line count = %d, want 1", waiting)
+	}
+}
+
+func TestWorktreeSetup_NoHookTakesNoLock(t *testing.T) {
+	home := t.TempDir()
+	wtDir := t.TempDir()
+	repoRoot := t.TempDir()
+	fg := &fakeWTGit{
+		repoRootFn:  func(string) (string, error) { return repoRoot, nil },
+		commonDirFn: func(string) (string, error) { return filepath.Join(repoRoot, ".git"), nil },
+	}
+	ctx, _, _ := makeWTCtx(home)
+	if err := (&worktreeSetupKong{git: fg, runner: defaultCmdRunner, WtPath: wtDir}).Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(wtDir, ".git", worktreeSetupLockName)); !os.IsNotExist(err) {
+		t.Errorf("lock file exists without a configured hook (stat err = %v)", err)
+	}
+}
+
+func mustHookPath(t *testing.T, home string) string {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Join(home, "worktree-hooks"))
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("hook file: %v %v", entries, err)
+	}
+	data, _ := os.ReadFile(filepath.Join(home, "worktree-hooks", entries[0].Name()))
+	return strings.TrimSpace(string(data))
+}
+
+func TestWorktreeSetup_InitiativeFailureReports(t *testing.T) {
+	home, wtDir, fg := wtSetupFixture(t, "echo hook-output-marker; echo hook-err-marker >&2; exit 42")
+	var notes, mails []string
+	cmd := &worktreeSetupKong{
+		git: fg, runner: defaultCmdRunner, WtPath: wtDir, Initiative: "at-x",
+		note: func(_ *cli.Context, id, text string) error { notes = append(notes, id+"|"+text); return nil },
+		mail: func(_ *cli.Context, id, text string) error { mails = append(mails, id+"|"+text); return nil },
+	}
+	ctx, stdout, stderr := makeWTCtx(home)
+	err := cmd.Run(ctx)
+	var se *cli.SilentError
+	if !errors.As(err, &se) || se.Code != 1 {
+		t.Fatalf("want SilentError code 1, got %v", err)
+	}
+	if strings.Contains(stdout.String()+stderr.String(), "hook-") {
+		t.Errorf("hook output reached the terminal: %q %q", stdout.String(), stderr.String())
+	}
+	logPath := filepath.Join(wtDir, ".git", worktreeSetupLogName)
+	log, rerr := os.ReadFile(logPath)
+	if rerr != nil {
+		t.Fatal(rerr)
+	}
+	if !strings.Contains(string(log), "hook-output-marker") || !strings.Contains(string(log), "hook-err-marker") {
+		t.Errorf("log missing hook output: %q", log)
+	}
+	if fi, _ := os.Stat(logPath); fi.Mode().Perm() != 0o600 {
+		t.Errorf("log mode = %v, want 0600", fi.Mode().Perm())
+	}
+	warn := worktreeSetupResult{Path: wtDir, Hook: mustHookPath(t, home), Outcome: "exit-42"}.warningLine()
+	if len(notes) != 1 || notes[0] != "at-x|"+warn {
+		t.Errorf("notes = %q, want one %q", notes, warn)
+	}
+	if len(mails) != 1 || !strings.Contains(mails[0], warn) || !strings.Contains(mails[0], "log: "+logPath) ||
+		!strings.Contains(mails[0], "run: ateam worktree-setup "+wtDir) {
+		t.Errorf("mails = %q", mails)
+	}
+}
+
+func TestWorktreeSetup_InitiativeReportErrorsKeepExitAndSuccessReportsNothing(t *testing.T) {
+	home, wtDir, fg := wtSetupFixture(t, "exit 7")
+	boom := func(*cli.Context, string, string) error { return errors.New("boom") }
+	cmd := &worktreeSetupKong{git: fg, runner: defaultCmdRunner, WtPath: wtDir, Initiative: "at-x", note: boom, mail: boom}
+	ctx, _, _ := makeWTCtx(home)
+	var se *cli.SilentError
+	if err := cmd.Run(ctx); !errors.As(err, &se) || se.Code != 1 {
+		t.Fatalf("want SilentError code 1, got %v", err)
+	}
+	log, _ := os.ReadFile(filepath.Join(wtDir, ".git", worktreeSetupLogName))
+	if !strings.Contains(string(log), "note failed: boom") || !strings.Contains(string(log), "mail failed: boom") {
+		t.Errorf("seam errors not logged: %q", log)
+	}
+
+	home, wtDir, fg = wtSetupFixture(t, "exit 0")
+	called := 0
+	count := func(*cli.Context, string, string) error { called++; return nil }
+	cmd = &worktreeSetupKong{git: fg, runner: defaultCmdRunner, WtPath: wtDir, Initiative: "at-x", note: count, mail: count}
+	ctx, _, _ = makeWTCtx(home)
+	if err := cmd.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if called != 0 {
+		t.Errorf("success path reported %d times", called)
+	}
 }

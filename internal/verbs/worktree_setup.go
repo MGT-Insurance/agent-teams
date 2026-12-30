@@ -2,11 +2,14 @@
 package verbs
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/mgt-insurance/agent-teams/internal/cli"
 	"github.com/mgt-insurance/agent-teams/internal/gitutil"
@@ -37,17 +40,30 @@ func defaultCmdRunner(name string, args []string, stdout, stderr interface{ Writ
 type wtGitRunner interface {
 	RepoRoot(dir string) (string, error)
 	CommonDir(dir string) (string, error)
+	GitDir(dir string) (string, error)
 }
+
+const (
+	worktreeSetupLockName = "ateam-worktree-setup.lock"
+	worktreeSetupLogName  = "ateam-worktree-setup.log"
+)
+
+// worktreeSetupReportFunc delivers a background-failure report to the
+// initiative (a note, or mail to its DRI). Injected for testing.
+type worktreeSetupReportFunc func(ctx *cli.Context, initiative, text string) error
 
 // ── kong struct ───────────────────────────────────────────────────────────────
 
 // worktreeSetupKong is the kong-converted form of worktreeSetupCommand.
 type worktreeSetupKong struct {
 	// DI fields: kong must ignore these.
-	git    wtGitRunner `kong:"-"`
-	runner cmdRunner   `kong:"-"`
+	git    wtGitRunner             `kong:"-"`
+	runner cmdRunner               `kong:"-"`
+	note   worktreeSetupReportFunc `kong:"-"`
+	mail   worktreeSetupReportFunc `kong:"-"`
 
-	WtPath string `arg:"" name:"wtPath" optional:"" help:"Worktree path (defaults to cwd)."`
+	WtPath     string `arg:"" name:"wtPath" optional:"" help:"Worktree path (defaults to cwd)."`
+	Initiative string `name:"initiative" hidden:"" help:"Background mode: log hook output to the git-dir log and report a failure to this initiative."`
 }
 
 // worktreeSetupResult describes a configured hook failure without requiring a
@@ -65,7 +81,10 @@ func (r worktreeSetupResult) warningLine() string {
 
 // Run satisfies the kong runner interface; ctx is injected via kong.Bind.
 func (c *worktreeSetupKong) Run(ctx *cli.Context) error {
-	_, err := c.run(ctx)
+	res, err := c.run(ctx)
+	if c.Initiative != "" && res.Outcome != "" {
+		c.report(ctx, res)
+	}
 	return err
 }
 
@@ -114,21 +133,45 @@ func (c *worktreeSetupKong) run(ctx *cli.Context) (worktreeSetupResult, error) {
 
 	scriptPath := strings.TrimSpace(string(data))
 
+	// A configured hook serializes per worktree: a second caller waits for the
+	// first, then re-runs the (idempotent) hook itself.
+	gitDir, err := c.git.GitDir(wtPath)
+	if err != nil {
+		return worktreeSetupResult{}, cli.Usagef("worktree-setup: not a git worktree: %s", wtPath)
+	}
+	unlock, err := lockWorktreeSetup(gitDir, wtPath, ctx.Stderr)
+	if err != nil {
+		return worktreeSetupResult{}, fmt.Errorf("worktree-setup: lock: %w", err)
+	}
+	defer unlock()
+
+	var out, errw io.Writer = ctx.Stdout, ctx.Stderr
+	if c.Initiative != "" {
+		logf, err := os.OpenFile(filepath.Join(gitDir, worktreeSetupLogName), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+		if err != nil {
+			return worktreeSetupResult{}, fmt.Errorf("worktree-setup: open log: %w", err)
+		}
+		defer logf.Close()
+		// OpenFile keeps an existing file's mode; force 0600.
+		_ = logf.Chmod(0o600)
+		out, errw = logf, logf
+	}
+
 	if _, statErr := os.Stat(scriptPath); statErr != nil {
 		if os.IsNotExist(statErr) {
-			loudHookWarning(ctx.Stderr, scriptPath, -1, "script not found at configured path")
+			loudHookWarning(errw, scriptPath, -1, "script not found at configured path")
 			return worktreeSetupResult{Path: wtPath, Hook: scriptPath, Outcome: "missing"}, &cli.SilentError{Code: 1}
 		}
 		return worktreeSetupResult{}, fmt.Errorf("worktree-setup: cannot stat configured hook script %q: %w", scriptPath, statErr)
 	}
 
-	runErr := c.runner(scriptPath, []string{wtPath, srcCheckout}, ctx.Stdout, ctx.Stderr)
+	runErr := c.runner(scriptPath, []string{wtPath, srcCheckout}, out, errw)
 	if runErr != nil {
 		exitCode := 1
 		if exitErr, ok := runErr.(*exec.ExitError); ok {
 			exitCode = exitErr.ExitCode()
 		}
-		loudHookWarning(ctx.Stderr, scriptPath, exitCode, runErr.Error())
+		loudHookWarning(errw, scriptPath, exitCode, runErr.Error())
 		// loudHookWarning already wrote the failure detail; return a SilentError
 		// so main does not print a second, near-duplicate line. Exit 1 marks the
 		// worktree as possibly-not-provisioned without colliding with the usage
@@ -136,6 +179,91 @@ func (c *worktreeSetupKong) run(ctx *cli.Context) (worktreeSetupResult, error) {
 		return worktreeSetupResult{Path: wtPath, Hook: scriptPath, Outcome: fmt.Sprintf("exit-%d", exitCode)}, &cli.SilentError{Code: 1}
 	}
 	return worktreeSetupResult{}, nil
+}
+
+// lockWorktreeSetup takes an exclusive advisory lock on
+// <gitDir>/ateam-worktree-setup.lock, printing one line to w when it has to
+// wait. The returned func releases it. The lock file is never unlinked: a
+// waiter holding the old inode and a newcomer creating a fresh file would
+// both hold "the" lock.
+func lockWorktreeSetup(gitDir, wtPath string, w io.Writer) (func(), error) {
+	f, err := os.OpenFile(filepath.Join(gitDir, worktreeSetupLockName), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+	if errors.Is(err, syscall.EWOULDBLOCK) {
+		fmt.Fprintf(w, "worktree-setup: another setup is running for %s; waiting\n", wtPath)
+		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
+	}
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	return func() { f.Close() }, nil
+}
+
+// report records a background configured-hook failure on the initiative (note)
+// and mails it to the DRI. Failures go to the log and never change the exit
+// code.
+func (c *worktreeSetupKong) report(ctx *cli.Context, res worktreeSetupResult) {
+	note, mail := c.note, c.mail
+	if note == nil {
+		note = worktreeSetupNote
+	}
+	if mail == nil {
+		mail = worktreeSetupMail
+	}
+	logPath := ""
+	if gitDir, err := c.git.GitDir(res.Path); err == nil {
+		logPath = filepath.Join(gitDir, worktreeSetupLogName)
+	}
+	warn := res.warningLine()
+	body := fmt.Sprintf("%s\nlog: %s\nrun: ateam worktree-setup %s after fixing the cause", warn, logPath, res.Path)
+	logf := openAppend(logPath)
+	if logf != nil {
+		defer logf.Close()
+	}
+	if err := note(ctx, c.Initiative, warn); err != nil && logf != nil {
+		fmt.Fprintf(logf, "worktree-setup: note failed: %v\n", err)
+	}
+	if err := mail(ctx, c.Initiative, body); err != nil && logf != nil {
+		fmt.Fprintf(logf, "worktree-setup: mail failed: %v\n", err)
+	}
+}
+
+func openAppend(path string) *os.File {
+	if path == "" {
+		return nil
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return nil
+	}
+	return f
+}
+
+func worktreeSetupNote(ctx *cli.Context, initiative, text string) error {
+	tmp, err := os.CreateTemp("", "ateam-worktree-setup-note-*.txt")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, werr := tmp.WriteString(text + "\n")
+	if cerr := tmp.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		return werr
+	}
+	_, err = ctx.BD.Run("note", initiative, "--file="+tmp.Name())
+	return err
+}
+
+func worktreeSetupMail(ctx *cli.Context, initiative, body string) error {
+	c := newSendKong()
+	c.RecipientID, c.Body, c.Sender = initiative, body, "worktree-setup"
+	return c.Run(ctx)
 }
 
 // loudHookWarning writes a clearly-marked multi-line warning to w. exitCode -1

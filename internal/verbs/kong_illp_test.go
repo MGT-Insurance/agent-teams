@@ -118,6 +118,7 @@ type fakeWtGit struct{}
 
 func (f *fakeWtGit) RepoRoot(dir string) (string, error)  { return dir, nil }
 func (f *fakeWtGit) CommonDir(dir string) (string, error) { return dir + "/.git", nil }
+func (f *fakeWtGit) GitDir(dir string) (string, error)    { return dir + "/.git", nil }
 
 // TestWorktreeSetupKong_NilContextErrors verifies nil context returns an error.
 func TestWorktreeSetupKong_NilContextErrors(t *testing.T) {

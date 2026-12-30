@@ -72,6 +72,22 @@ func (r *Runner) CommonDir(dir string) (string, error) {
 	return filepath.Clean(raw), nil
 }
 
+// GitDir returns the absolute path to the per-worktree git directory for dir.
+// For a linked worktree this is <common-dir>/worktrees/<name>; it is removed
+// with the worktree and lives outside the working tree.
+// Equivalent to: git -C <dir> rev-parse --absolute-git-dir
+func (r *Runner) GitDir(dir string) (string, error) {
+	out, errOut, err := r.exec("git", "-C", dir, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		msg := strings.TrimSpace(string(errOut))
+		if msg == "" {
+			msg = err.Error()
+		}
+		return "", fmt.Errorf("git-dir: %s (%s)", dir, msg)
+	}
+	return filepath.Clean(strings.TrimSpace(string(out))), nil
+}
+
 // DefaultBranch detects the default remote branch for repoRoot by reading
 // refs/remotes/origin/HEAD. Returns "main" if the ref is absent or unreadable.
 // Equivalent to: git -C <repoRoot> symbolic-ref refs/remotes/origin/HEAD
