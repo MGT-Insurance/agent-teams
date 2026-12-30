@@ -363,11 +363,11 @@ func TestStartBackgroundSetup_ReturnsBeforeChildExitsAndDetaches(t *testing.T) {
 	if got, want := strings.Join(fields[1:], " "), "worktree-setup --initiative at-init1 /wt/path"; got != want {
 		t.Errorf("child args = %q, want %q", got, want)
 	}
-	sid, err := syscall.Getsid(pid)
-	if err != nil {
-		t.Fatalf("getsid(%d): %v", pid, err)
+	r1, _, errno := syscall.Syscall(syscall.SYS_GETSID, uintptr(pid), 0, 0)
+	if errno != 0 {
+		t.Fatalf("getsid(%d): %v", pid, errno)
 	}
-	if sid != pid {
+	if sid := int(r1); sid != pid {
 		t.Errorf("child session id = %d, want its own session (== pid %d)", sid, pid)
 	}
 	if stdout.Len() != 0 || stderr.Len() != 0 {
