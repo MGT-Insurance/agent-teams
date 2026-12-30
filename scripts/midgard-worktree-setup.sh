@@ -69,7 +69,7 @@ if [ -d "$WT/.vercel" ]; then
     # Warn and continue rather than exit — step 4 below verifies
     # apps/shadowfax/.env.local actually landed, so a genuine failure
     # (shadowfax itself, or missing vercel auth) still fails loudly there.
-    _failed="$(sed -n 's/^ *Failed: *//p' "$_env_pull_out" | head -n 1)"
+    _failed="$(sed -n 's/^ *Failed: *//p' "$_env_pull_out" | head -n 1 || true)"
     if grep -qiE "no (existing )?credentials|not logged in|please run.*login|vercel login|VERCEL_TOKEN" "$_env_pull_out" 2>/dev/null; then
       echo "⚠ env:pull reported vercel auth missing (exit $_exit) — continuing; run \`vercel login\` or set VERCEL_TOKEN if step 4 fails" >&2
     else
