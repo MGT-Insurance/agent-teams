@@ -45,6 +45,8 @@ fi
 
 The line from `print_setup_warning` is the exact normalized warning. When its temporary file is available, append that file to the existing initiative; always include the normalized warning in the spawn brief, then record `track-worktree:` and spawn. Every reporting primitive is nonblocking: a temporary-file, write, display, note, or cleanup failure emits a fallback warning without hook output or credentials and still continues. A successful setup skips this reporting path and continues directly to track recording and spawn.
 
+The DRI's own checkout is different: dispatch and resume set it up in the background. Before the DRI or any teammate runs installs, builds, tests, typecheck, or a dev server in that checkout (for example the integration verification pass or a tester's dev server), run `ateam worktree-setup <absolute checkout path>` in the foreground. The command waits for a running setup and exits 1 if setup failed. On exit 1, report the failure with the fail-open procedure above, using the checkout as `track_worktree`, and tell the human. Include the checkout path in the brief of any tester that works in it.
+
 Implementers add code and core-path tests but never push, merge, or deploy. Testers own edge cases and live verification. Reviewers never fix. The DRI verifies artifacts, integrates the composed branch, routes findings to fresh implementers, and repeats integration verification after every ring. Loop closure requires both integrated code and an observable end-to-end exercise; tests alone are insufficient.
 
 ## Never end a turn waiting on work
