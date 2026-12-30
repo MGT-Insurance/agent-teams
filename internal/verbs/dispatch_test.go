@@ -10,8 +10,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/mgt-insurance/agent-teams/internal/bd"
 	"github.com/mgt-insurance/agent-teams/internal/cli"
@@ -205,18 +208,19 @@ func TestDispatch_NoLaunch_HappyPath(t *testing.T) {
 	}
 }
 
-func TestDispatch_WorktreeSetupFailureContinuesLifecycle(t *testing.T) {
+func TestDispatch_StartsBackgroundSetupAfterRegistration(t *testing.T) {
 	tests := []struct {
 		name       string
 		runtime    string
 		noLaunch   bool
 		idOnly     bool
-		outcome    string
+		setupErr   error
 		wantLaunch bool
 	}{
-		{name: "claude missing hook", outcome: "missing", wantLaunch: true},
-		{name: "codex failed hook", runtime: "codex", outcome: "exit-42", wantLaunch: true},
-		{name: "no launch missing hook", noLaunch: true, idOnly: true, outcome: "missing"},
+		{name: "claude", wantLaunch: true},
+		{name: "codex", runtime: "codex", wantLaunch: true},
+		{name: "no launch id only", noLaunch: true, idOnly: true},
+		{name: "start error still launches", setupErr: errors.New("exec: boom"), wantLaunch: true},
 	}
 
 	for _, tt := range tests {
@@ -225,11 +229,8 @@ func TestDispatch_WorktreeSetupFailureContinuesLifecycle(t *testing.T) {
 			repoDir := newEnabledRepoDir(t)
 			slug := "setup-order"
 			wtPath := filepath.Join(home+"-worktrees", slug)
-			result := worktreeSetupResult{Path: wtPath, Hook: "/configured/setup.sh", Outcome: tt.outcome}
-			warning := result.warningLine()
 			var events []string
 			var body string
-			var removed bool
 			fbd := &fakeBD{runJSONFn: func(dst any, args ...string) error {
 				events = append(events, "register")
 				for _, arg := range args {
@@ -252,10 +253,6 @@ func TestDispatch_WorktreeSetupFailureContinuesLifecycle(t *testing.T) {
 					events = append(events, "add-worktree")
 					return nil
 				},
-				removeWorktreeFn: func(_, _ string) error {
-					removed = true
-					return nil
-				},
 			}
 			ctx, stdout, stderr := makeCtx(fbd, home)
 			cmd := &dispatchKong{
@@ -266,12 +263,12 @@ func TestDispatch_WorktreeSetupFailureContinuesLifecycle(t *testing.T) {
 				NoLaunch: tt.noLaunch,
 				IDOnly:   tt.idOnly,
 				git:      fg,
-				setup: func(_ *cli.Context, gotPath string) (worktreeSetupResult, error) {
-					if gotPath != wtPath {
-						t.Fatalf("setup path = %q, want %q", gotPath, wtPath)
+				startSetup: func(_ *cli.Context, gotPath, gotID string) error {
+					if gotPath != wtPath || gotID != "at-setup-order" {
+						t.Fatalf("startSetup(%q, %q), want (%q, at-setup-order)", gotPath, gotID, wtPath)
 					}
-					events = append(events, "setup")
-					return result, &cli.SilentError{Code: 1}
+					events = append(events, "start-setup")
+					return tt.setupErr
 				},
 				createEpic: func(_, _ string) (string, error) {
 					events = append(events, "epic")
@@ -297,90 +294,84 @@ func TestDispatch_WorktreeSetupFailureContinuesLifecycle(t *testing.T) {
 			}
 
 			if err := cmd.Run(ctx); err != nil {
-				t.Fatalf("dispatch should continue after configured hook failure: %v", err)
+				t.Fatalf("dispatch: unexpected error: %v", err)
 			}
-			wantEvents := []string{"add-worktree", "setup", "epic", "register", "transport", "topic-recorded"}
+			wantEvents := []string{"add-worktree", "epic", "register", "transport", "topic-recorded", "start-setup"}
 			if tt.wantLaunch {
 				wantEvents = append(wantEvents, "launch")
 			}
 			if strings.Join(events, ",") != strings.Join(wantEvents, ",") {
 				t.Fatalf("lifecycle order = %v, want %v", events, wantEvents)
 			}
-			if removed {
-				t.Fatal("configured setup failure must retain the worktree")
+			if strings.Contains(body, "worktree-setup-warning") {
+				t.Fatalf("initiative body must not carry a setup warning:\n%s", body)
 			}
-			if !strings.Contains(stderr.String(), "WARNING") || !strings.Contains(stderr.String(), warning) {
-				t.Fatalf("stderr must contain loud normalized warning %q:\n%s", warning, stderr.String())
+			wantWarn := "dispatch: warning: could not start background worktree setup (continuing): exec: boom"
+			if tt.setupErr != nil && !strings.Contains(stderr.String(), wantWarn) {
+				t.Fatalf("stderr missing %q:\n%s", wantWarn, stderr.String())
 			}
-			if !strings.Contains(body, warning) {
-				t.Fatalf("registered initiative body missing normalized warning %q:\n%s", warning, body)
+			if tt.setupErr == nil && strings.Contains(stderr.String(), "could not start background worktree setup") {
+				t.Fatalf("unexpected setup warning:\n%s", stderr.String())
 			}
-			if tt.idOnly && stdout.String() != "at-setup-order\n" {
-				t.Fatalf("--id-only stdout = %q, want initiative id only", stdout.String())
+			if tt.idOnly {
+				if stdout.String() != "at-setup-order\n" {
+					t.Fatalf("--id-only stdout = %q, want initiative id only", stdout.String())
+				}
+			} else if want := "setup: running in background; wait with: ateam worktree-setup " + wtPath; !strings.Contains(stdout.String(), want) {
+				t.Fatalf("stdout missing %q:\n%s", want, stdout.String())
 			}
 		})
 	}
 }
 
-func TestDispatch_WorktreeSetupUnexpectedErrorStopsLifecycle(t *testing.T) {
-	home := t.TempDir()
-	repoDir := newEnabledRepoDir(t)
-	var events []string
-	ctx, _, _ := makeCtx(&fakeBD{runJSONFn: func(any, ...string) error {
-		events = append(events, "register")
-		return nil
-	}}, home)
-	cmd := &dispatchKong{
-		Problem:  "unexpected setup error",
-		Repo:     repoDir,
-		NoLaunch: true,
-		git: &fakeGit{
-			repoRootFn: func(string) (string, error) { return repoDir, nil },
-			addWorktreeFn: func(string, string, string, string) error {
-				events = append(events, "add-worktree")
-				return nil
-			},
-		},
-		setup: func(*cli.Context, string) (worktreeSetupResult, error) {
-			events = append(events, "setup")
-			return worktreeSetupResult{}, errors.New("hook registry is a directory")
-		},
-		createEpic: func(string, string) (string, error) {
-			events = append(events, "epic")
-			return "", nil
-		},
-		launch: func(*cli.Context, string, string, string, string) error {
-			events = append(events, "launch")
-			return nil
-		},
+func TestStartBackgroundSetup_ReturnsBeforeChildExitsAndDetaches(t *testing.T) {
+	dir := t.TempDir()
+	outFile := filepath.Join(dir, "child.txt")
+	script := filepath.Join(dir, "fake-ateam.sh")
+	writeTinyScript(t, script, "#!/bin/sh\necho \"$$ $*\" > "+outFile+"\nexec sleep 5\n")
+	orig := setupExecutable
+	setupExecutable = func() (string, error) { return script, nil }
+	t.Cleanup(func() { setupExecutable = orig })
+
+	ctx, stdout, stderr := makeCtx(&fakeBD{}, t.TempDir())
+	start := time.Now()
+	if err := startBackgroundSetup(ctx, "/wt/path", "at-init1"); err != nil {
+		t.Fatalf("startBackgroundSetup: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("startBackgroundSetup took %v, want < 1s (must not wait for the child)", elapsed)
 	}
 
-	err := cmd.Run(ctx)
-	if err == nil || !strings.Contains(err.Error(), "worktree setup") {
-		t.Fatalf("Run error = %v, want unexpected setup error", err)
+	var fields []string
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if data, err := os.ReadFile(outFile); err == nil && strings.HasSuffix(string(data), "\n") {
+			fields = strings.Fields(string(data))
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
-	if got, want := strings.Join(events, ","), "add-worktree,setup"; got != want {
-		t.Fatalf("lifecycle events = %q, want %q (must not register or launch)", got, want)
+	if len(fields) == 0 {
+		t.Fatal("fake child never recorded its pid")
 	}
-}
+	pid, err := strconv.Atoi(fields[0])
+	if err != nil {
+		t.Fatalf("child pid %q: %v", fields[0], err)
+	}
+	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
 
-func TestRunWorktreeSetup_SuppressesHookOutputAtDispatchBoundary(t *testing.T) {
-	home := t.TempDir()
-	repoRoot := initGitWorktree(t)
-	scriptPath := filepath.Join(t.TempDir(), "leaky-setup.sh")
-	const stdoutMarker = "dispatch-hook-stdout-secret"
-	const stderrMarker = "dispatch-hook-stderr-secret"
-	writeTinyScript(t, scriptPath, "#!/bin/sh\nprintf '%s\\n' "+stdoutMarker+"\nprintf '%s\\n' "+stderrMarker+" >&2\nexit 17\n")
-	writeHookFile(t, home, slugifyBasename(repoRoot), scriptPath)
-
-	ctx, stdout, stderr := makeCtx(&fakeBD{}, home)
-	result, err := runWorktreeSetup(ctx, repoRoot)
-	if err == nil || result.Outcome != "exit-17" {
-		t.Fatalf("runWorktreeSetup result=%+v err=%v, want exit-17 failure from real hook runner", result, err)
+	if got, want := strings.Join(fields[1:], " "), "worktree-setup --initiative at-init1 /wt/path"; got != want {
+		t.Errorf("child args = %q, want %q", got, want)
 	}
-	if strings.Contains(stdout.String(), stdoutMarker) || strings.Contains(stdout.String(), stderrMarker) ||
-		strings.Contains(stderr.String(), stdoutMarker) || strings.Contains(stderr.String(), stderrMarker) {
-		t.Fatalf("hook output leaked through primary dispatch boundary: stdout=%q stderr=%q", stdout.String(), stderr.String())
+	sid, err := syscall.Getsid(pid)
+	if err != nil {
+		t.Fatalf("getsid(%d): %v", pid, err)
+	}
+	if sid != pid {
+		t.Errorf("child session id = %d, want its own session (== pid %d)", sid, pid)
+	}
+	if stdout.Len() != 0 || stderr.Len() != 0 {
+		t.Errorf("startBackgroundSetup wrote to dispatch output: stdout=%q stderr=%q", stdout.String(), stderr.String())
 	}
 }
 
@@ -815,9 +806,9 @@ func TestDispatch_RegisterFailure_RemovesWorktree(t *testing.T) {
 		Repo:     repoDir,
 		NoLaunch: true,
 		git:      fg,
-		setup: func(_ *cli.Context, _ string) (worktreeSetupResult, error) {
+		startSetup: func(*cli.Context, string, string) error {
 			setupRan = true
-			return worktreeSetupResult{}, nil
+			return nil
 		},
 		launch: func(_ *cli.Context, _, _, _, _ string) error { return nil },
 	}
@@ -838,8 +829,8 @@ func TestDispatch_RegisterFailure_RemovesWorktree(t *testing.T) {
 	if removedRepo != repoDir {
 		t.Errorf("RemoveWorktree called with repo=%q, want %q", removedRepo, repoDir)
 	}
-	if !setupRan {
-		t.Error("successful setup must run before an independent registration failure")
+	if setupRan {
+		t.Error("background setup must not start before registration succeeds")
 	}
 }
 

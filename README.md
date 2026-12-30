@@ -363,13 +363,13 @@ A local, single-user web UI for watching every initiative on the machine — an 
 
 ## Worktree setup hooks
 
-Manual usage and pre-existing or resumed worktrees remain on-demand. By contrast, every fresh agent-teams-managed primary or delegated worktree gets a mandatory automatic setup attempt before its agent runs Node tooling; a failed attempt is reported and does not block the later managed lifecycle. Gitignored files (env files, creds, local config) are not present in a fresh worktree:
+Manual usage and pre-existing or resumed worktrees remain on-demand. By contrast, every fresh delegated worktree gets a mandatory setup attempt before its agent runs Node tooling, and a failed attempt is reported and does not block the later managed lifecycle. The primary worktree's attempt runs in the background from dispatch, and the DRI waits on it with `ateam worktree-setup` before running Node tooling. Gitignored files (env files, creds, local config) are not present in a fresh worktree:
 
 ```bash
 ateam worktree-setup [abs-worktree-path]   # defaults to cwd
 ```
 
-The hook is registered once per repo by dropping a file at `$AGENT_TEAMS_HOME/worktree-hooks/<repo-slug>` whose contents are the absolute path to the setup script; the reference implementation is `scripts/midgard-worktree-setup.sh`. No registered hook is an exit-0 no-op. A configured hook that is missing or fails is loud and makes standalone `ateam worktree-setup` exit 1; managed callers report that failure and continue their lifecycle.
+The hook is registered once per repo by dropping a file at `$AGENT_TEAMS_HOME/worktree-hooks/<repo-slug>` whose contents are the absolute path to the setup script; the reference implementation is `scripts/midgard-worktree-setup.sh`. `ateam dispatch` and resume start the primary worktree's setup in the background. If a setup is already running for that worktree, `ateam worktree-setup` waits for it to finish before it runs the hook itself. No registered hook is an exit-0 no-op. A configured hook that is missing or fails is loud and makes standalone `ateam worktree-setup` exit 1; managed callers report that failure and continue their lifecycle.
 
 ## Development / Contributing
 
