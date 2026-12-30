@@ -49,6 +49,11 @@ case "$1" in
     exit 0
     ;;
   env:pull)
+    # Real turbo cancels siblings on the first failure unless told to continue.
+    case " $* " in
+      *" --continue=dependencies-successful "*) ;;
+      *) echo "fake pnpm env:pull: missing --continue (turbo would cancel siblings)" >&2; exit 1 ;;
+    esac
     if [ "${FAKE_PNPM_PULL:-ok}" = "empty" ]; then
       exit 0
     fi
@@ -58,6 +63,7 @@ case "$1" in
       mkdir -p "$PWD/apps/shadowfax"
       echo "PULLED=1" > "$PWD/apps/shadowfax/.env.local"
       echo "fake pnpm env:pull: ocean not linked to a vercel project" >&2
+      echo " Failed:    ocean#env:pull" >&2
       exit 1
     fi
     mkdir -p "$PWD/apps/shadowfax"
@@ -303,6 +309,17 @@ if echo "$OUT" | grep -q "⚠" && echo "$OUT" | grep -q "env:pull"; then
   pass "4c (partial pull): env:pull warning surfaced"
 else
   fail "4c (partial pull): expected an env:pull warning, got: $OUT"
+fi
+
+if echo "$OUT" | grep -q "ocean not linked to a vercel project"; then
+  pass "4c (partial pull): the real env:pull error text reaches the user"
+else
+  fail "4c (partial pull): expected env:pull stderr in output, got: $OUT"
+fi
+if echo "$OUT" | grep -q "failed: ocean#env:pull"; then
+  pass "4c (partial pull): warning names the failed app"
+else
+  fail "4c (partial pull): expected warning to name ocean#env:pull, got: $OUT"
 fi
 
 # ── 5. secrets discipline: never print env file contents ────────────────────
