@@ -636,3 +636,26 @@ func TestWorktreeSetup_InitiativeReportErrorsKeepExitAndSuccessReportsNothing(t 
 		t.Errorf("success path reported %d times", called)
 	}
 }
+
+func TestWorktreeSetup_InitiativePreconditionErrorReports(t *testing.T) {
+	home, wtDir, fg := wtSetupFixture(t, "exit 0")
+	fg.gitDirFn = func(string) (string, error) { return "", errors.New("git-dir boom") }
+	var notes, mails []string
+	cmd := &worktreeSetupKong{
+		git: fg, runner: defaultCmdRunner, WtPath: wtDir, Initiative: "at-x",
+		note: func(_ *cli.Context, id, text string) error { notes = append(notes, id+"|"+text); return nil },
+		mail: func(_ *cli.Context, id, text string) error { mails = append(mails, id+"|"+text); return nil },
+	}
+	ctx, _, _ := makeWTCtx(home)
+	err := cmd.Run(ctx)
+	if err == nil {
+		t.Fatal("want the GitDir error returned, got nil")
+	}
+	warn := worktreeSetupResult{Path: wtDir, Outcome: "error"}.warningLine()
+	if len(notes) != 1 || notes[0] != "at-x|"+warn {
+		t.Errorf("notes = %q, want one %q", notes, warn)
+	}
+	if len(mails) != 1 || !strings.Contains(mails[0], warn) {
+		t.Errorf("mails = %q", mails)
+	}
+}

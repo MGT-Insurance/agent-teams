@@ -82,10 +82,30 @@ func (r worktreeSetupResult) warningLine() string {
 // Run satisfies the kong runner interface; ctx is injected via kong.Bind.
 func (c *worktreeSetupKong) Run(ctx *cli.Context) error {
 	res, err := c.run(ctx)
-	if c.Initiative != "" && res.Outcome != "" {
-		c.report(ctx, res)
+	if c.Initiative != "" {
+		if res.Outcome == "" && err != nil {
+			// A precondition failure (git-dir, lock, log, stat) leaves no hook
+			// outcome and, with stdio on /dev/null, no other trace.
+			res = worktreeSetupResult{Path: c.reportPath(), Outcome: "error"}
+		}
+		if res.Outcome != "" {
+			c.report(ctx, res)
+		}
 	}
 	return err
+}
+
+// reportPath is the absolute worktree path for a failure report when run
+// returned before it could name one.
+func (c *worktreeSetupKong) reportPath() string {
+	p := c.WtPath
+	if p == "" {
+		p, _ = os.Getwd()
+	}
+	if abs, err := filepath.Abs(p); err == nil {
+		return abs
+	}
+	return p
 }
 
 // run is shared by the standalone verb and primary dispatch. It preserves the
