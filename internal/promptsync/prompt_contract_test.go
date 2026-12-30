@@ -600,13 +600,28 @@ func TestWorktreeSetupPromptContract(t *testing.T) {
 		}
 		assertPromptClauses(t, root, paths,
 			"Manual usage and pre-existing or resumed worktrees remain on-demand.",
-			"every fresh agent-teams-managed primary or delegated worktree gets a mandatory automatic setup attempt before its agent runs Node tooling",
+			"every fresh delegated worktree gets a mandatory setup attempt before its agent runs Node tooling",
 			"a failed attempt is reported and does not block the later managed lifecycle.",
+			"The primary worktree's attempt runs in the background from dispatch, and the DRI waits on it with `ateam worktree-setup` before running Node tooling.",
 		)
 		assertPromptOmits(t, root, paths,
 			"It is invoked on-demand, not on every worktree.",
 			"Most work doesn't need them.",
 			"When a worktree does need live env",
+		)
+	})
+
+	t.Run("DRI waits on its own checkout setup before Node tooling", func(t *testing.T) {
+		assertPromptClauses(t, root, []string{
+			"promptsrc/agent-teams/skills/dri/references/execution-shared.md",
+			"plugins/agent-teams/skills/dri/references/execution.md",
+			"plugins/agent-teams-codex/skills/dri/references/execution.md",
+		},
+			"dispatch and resume set it up in the background",
+			"run `ateam worktree-setup <absolute checkout path>` in the foreground",
+			"The command waits for a running setup and exits 1 if setup failed.",
+			"tell the human",
+			"Include the checkout path in the brief of any tester that works in it.",
 		)
 	})
 

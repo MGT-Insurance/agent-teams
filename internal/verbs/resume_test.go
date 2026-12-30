@@ -367,10 +367,10 @@ func (g *fakeResumeGit) RemoveWorktree(repoRoot, wtPath string) error {
 	return os.RemoveAll(wtPath)
 }
 
-// noopSetup stubs worktreeSetupFunc for tests that only care about the
-// worktree-recreation decision, not the (separately tested) setup hook.
-func noopSetup(*cli.Context, string) (worktreeSetupResult, error) {
-	return worktreeSetupResult{}, nil
+// noopSetup stubs startSetupFunc for tests that only care about the
+// worktree-recreation decision, not the (separately tested) background setup.
+func noopSetup(*cli.Context, string, string) error {
+	return nil
 }
 
 // reviewIssue returns a bd.Issue shaped like a review-shaped initiative
@@ -435,9 +435,12 @@ func TestResume_MissingWorktree_Review_LocalBranchExists_Attaches(t *testing.T) 
 		},
 		addDetached:  func(string, string) error { t.Fatal("addDetached called; local branch exists"); return nil },
 		ghPRCheckout: func(string, string, int) error { t.Fatal("ghPRCheckout called; local branch exists"); return nil },
-		setup: func(_ *cli.Context, dir string) (worktreeSetupResult, error) {
+		startSetup: func(_ *cli.Context, dir, id string) error {
 			setupCalled = true
-			return worktreeSetupResult{}, nil
+			if dir != missing || id != "at-rev1" {
+				t.Errorf("startSetup(%q, %q), want (%q, at-rev1)", dir, id, missing)
+			}
+			return nil
 		},
 		prState: func(ownerRepo string, prNumber int) (string, error) {
 			if ownerRepo != "mgt-insurance/midgard" || prNumber != 42 {
@@ -467,7 +470,7 @@ func TestResume_MissingWorktree_Review_LocalBranchExists_Attaches(t *testing.T) 
 		t.Errorf("addCalls = %+v, want none (local branch existed)", git.addCalls)
 	}
 	if !setupCalled {
-		t.Error("expected runWorktreeSetup to run after recreating the worktree")
+		t.Error("expected startSetup to run after recreating the worktree")
 	}
 	if gotDir != missing {
 		t.Errorf("launchRaw dir = %q, want %q", gotDir, missing)
@@ -498,11 +501,11 @@ func TestResume_MissingWorktree_Review_FetchesPRHead(t *testing.T) {
 	var fetchedBranch string
 	var fetchedPR int
 	cmd := &resumeKong{
-		ID:       "at-rev2",
-		git:      git,
-		gitPrune: func(string) error { return nil },
-		setup:    noopSetup,
-		prState:  func(string, int) (string, error) { return ghPRStateOpen, nil },
+		ID:         "at-rev2",
+		git:        git,
+		gitPrune:   func(string) error { return nil },
+		startSetup: noopSetup,
+		prState:    func(string, int) (string, error) { return ghPRStateOpen, nil },
 		fetchPRHead: func(repoRoot, branch string, prNumber int) error {
 			fetchedBranch, fetchedPR = branch, prNumber
 			return nil
@@ -545,7 +548,7 @@ func TestResume_MissingWorktree_Review_FetchFails_FallsBackToGHCheckout(t *testi
 		ID:          "at-rev3",
 		git:         git,
 		gitPrune:    func(string) error { return nil },
-		setup:       noopSetup,
+		startSetup:  noopSetup,
 		prState:     func(string, int) (string, error) { return ghPRStateOpen, nil },
 		fetchPRHead: func(string, string, int) error { return fmt.Errorf("fetch: couldn't find remote ref pull/9/head") },
 		addDetached: func(_, wtPath string) error { detachedAt = wtPath; return nil },
@@ -586,7 +589,7 @@ func TestResume_MissingWorktree_Review_BothStrategiesFail_ErrorsNoLaunch(t *test
 		ID:           "at-rev4",
 		git:          git,
 		gitPrune:     func(string) error { return nil },
-		setup:        noopSetup,
+		startSetup:   noopSetup,
 		prState:      func(string, int) (string, error) { return ghPRStateOpen, nil },
 		fetchPRHead:  func(string, string, int) error { return fmt.Errorf("fetch: no such ref") },
 		addDetached:  func(string, string) error { return nil },
@@ -630,7 +633,7 @@ func TestResume_MissingWorktree_Review_BothStrategiesFail_RemovesStrayDetachedWo
 		ID:           "at-rev4b",
 		git:          git,
 		gitPrune:     func(string) error { pruneCalls++; return nil },
-		setup:        noopSetup,
+		startSetup:   noopSetup,
 		prState:      func(string, int) (string, error) { return ghPRStateOpen, nil },
 		fetchPRHead:  func(string, string, int) error { return fmt.Errorf("fetch: no such ref") },
 		addDetached:  func(_, wtPath string) error { return os.MkdirAll(wtPath, 0o755) },
@@ -679,8 +682,8 @@ func TestResume_MissingWorktree_Review_Merged_ReturnsErrNothingToReview(t *testi
 			t.Fatal("gitPrune called; PR is already MERGED, nothing should be created")
 			return nil
 		},
-		setup:   noopSetup,
-		prState: func(string, int) (string, error) { return ghPRStateMerged, nil },
+		startSetup: noopSetup,
+		prState:    func(string, int) (string, error) { return ghPRStateMerged, nil },
 		launchRaw: func(_ *cli.Context, _, _, _, _, _, _ string) error {
 			t.Fatal("launchRaw called; PR is MERGED, resume must not launch")
 			return nil
@@ -717,11 +720,11 @@ func TestResume_MissingWorktree_Review_ErrorNamesPRState(t *testing.T) {
 			ctx, _, _ := makeCtx(fbd, t.TempDir())
 
 			cmd := &resumeKong{
-				ID:       "at-rev5",
-				git:      &fakeResumeGit{refs: map[string]bool{"refs/heads/merged-branch": true}},
-				gitPrune: func(string) error { return nil },
-				setup:    noopSetup,
-				prState:  func(string, int) (string, error) { return state, nil },
+				ID:         "at-rev5",
+				git:        &fakeResumeGit{refs: map[string]bool{"refs/heads/merged-branch": true}},
+				gitPrune:   func(string) error { return nil },
+				startSetup: noopSetup,
+				prState:    func(string, int) (string, error) { return state, nil },
 				launchRaw: func(_ *cli.Context, _, _, _, _, _, _ string) error {
 					t.Fatal("launchRaw called; PR is terminal, resume must not launch")
 					return nil
@@ -759,10 +762,10 @@ func TestResume_MissingWorktree_DRI_TracksOriginBranch(t *testing.T) {
 	git := &fakeResumeGit{refs: map[string]bool{"refs/remotes/origin/dri-branch": true}}
 	var launchedArg string
 	cmd := &resumeKong{
-		ID:       "at-dri1",
-		git:      git,
-		gitPrune: func(string) error { return nil },
-		setup:    noopSetup,
+		ID:         "at-dri1",
+		git:        git,
+		gitPrune:   func(string) error { return nil },
+		startSetup: noopSetup,
 		launch: func(_ *cli.Context, _, arg, _, _ string) error {
 			launchedArg = arg
 			return nil
@@ -799,10 +802,10 @@ func TestResume_MissingWorktree_NonReview_NoLocalNoRemote_Errors(t *testing.T) {
 
 	git := &fakeResumeGit{refs: map[string]bool{}}
 	cmd := &resumeKong{
-		ID:       "at-dri2",
-		git:      git,
-		gitPrune: func(string) error { return nil },
-		setup:    noopSetup,
+		ID:         "at-dri2",
+		git:        git,
+		gitPrune:   func(string) error { return nil },
+		startSetup: noopSetup,
 		launch: func(_ *cli.Context, _, _, _, _ string) error {
 			t.Fatal("launch called; branch is gone everywhere")
 			return nil

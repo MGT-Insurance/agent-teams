@@ -18,12 +18,10 @@ const answerPR = "https://github.com/o/r/pull/1"
 
 // answerRig is a laptop with initiative at-abc, a steward and owner id 42.
 type answerRig struct {
-	ctx      *cli.Context
-	bd       *fakeMailBD
-	lines    []string
-	notes    []string
-	topicErr error
-	noteErr  error
+	ctx     *cli.Context
+	bd      *fakeMailBD
+	notes   []string
+	noteErr error
 }
 
 func newAnswerRig(t *testing.T, labels ...string) *answerRig {
@@ -76,12 +74,6 @@ func (r *answerRig) message(t *testing.T, n int, change func(*ownermsg.Record)) 
 func (r *answerRig) clear(id, pr, kind string) error {
 	return (&clearGateKong{
 		ID: "at-abc", PR: pr, Kind: kind, Answer: &id,
-		topicLine: func(_ *cli.Context, _, line string) error {
-			if r.topicErr == nil {
-				r.lines = append(r.lines, line)
-			}
-			return r.topicErr
-		},
 		stewardNote: func(_ *cli.Context, file string) error {
 			data, err := os.ReadFile(file)
 			if err != nil {
@@ -104,8 +96,8 @@ func TestClearGateLocalAnswer(t *testing.T) {
 	if len(r.bd.recipient.Labels) != 0 {
 		t.Fatal(r.bd.recipient.Labels)
 	}
-	if !slices.Equal(r.lines, []string{"Taken as your answer for at-abc."}) || len(r.notes) != 1 {
-		t.Fatal(r.lines, r.notes)
+	if len(r.notes) != 1 {
+		t.Fatal(r.notes)
 	}
 	initiativeID, body, ok := ParseStewardAnsweredEnvelope(r.notes[0])
 	want := "Your human answered gate:question of at-abc in its topic. The DRI has the answer: relay nothing and send no ack.\n" +
@@ -117,8 +109,8 @@ func TestClearGateLocalAnswer(t *testing.T) {
 	if err := r.clear(id, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if len(r.lines) != 1 || len(r.notes) != 1 {
-		t.Fatal(r.lines, r.notes)
+	if len(r.notes) != 1 {
+		t.Fatal(r.notes)
 	}
 	// A later question is not answered by the same message.
 	r.raise(t, "gate:review", time.Now().Add(-time.Minute))
@@ -163,7 +155,7 @@ func TestClearGateLocalAnswer_Refusals(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 		answer, _ := ownermsg.LoadAnswer(r.ctx.Home, id)
-		if answer != nil || !slices.Equal(before, r.bd.recipient.Labels) || len(r.lines)+len(r.notes) != 0 {
+		if answer != nil || !slices.Equal(before, r.bd.recipient.Labels) || len(r.notes) != 0 {
 			t.Errorf("%s: something was written", name)
 		}
 	}
@@ -200,15 +192,15 @@ func TestClearGateLocalAnswer_RerunRedoesOnlyWhatIsMissing(t *testing.T) {
 	if err := r.clear(id, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(relayStderr(r.ctx), "run the command again") || len(r.lines) != 1 || len(r.notes) != 0 {
-		t.Fatal(relayStderr(r.ctx), r.lines, r.notes)
+	if !strings.Contains(relayStderr(r.ctx), "run the command again") || len(r.notes) != 0 {
+		t.Fatal(relayStderr(r.ctx), r.notes)
 	}
 	r.noteErr = nil
 	if err := r.clear(id, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if len(r.lines) != 1 || len(r.notes) != 1 {
-		t.Fatal(r.lines, r.notes)
+	if len(r.notes) != 1 {
+		t.Fatal(r.notes)
 	}
 }
 

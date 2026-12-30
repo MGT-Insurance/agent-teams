@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/mgt-insurance/agent-teams/internal/bd"
@@ -41,7 +42,7 @@ func RegisterDispatchKong(p *cli.Parser) {
 		labelAdd:         defaultLabelAdd,
 		runtimeStart:     startRuntimeWorker,
 		codexCheck:       sessionruntime.RequireCompatibleCodex,
-		setup:            runWorktreeSetup,
+		startSetup:       startBackgroundSetup,
 		cloudBD:          defaultCloudBD,
 		fileRunBead:      defaultFileRunBead,
 	})
@@ -77,7 +78,7 @@ func newProductionResumeKong() *resumeKong {
 		launchRaw:    rawLaunchBGSession,
 		runtimeStart: startRuntimeWorker,
 		codexCheck:   sessionruntime.RequireCompatibleCodex,
-		setup:        runWorktreeSetup,
+		startSetup:   startBackgroundSetup,
 		git:          gitutil.New(),
 		gitPrune:     defaultPruneWorktreesFn,
 		fetchPRHead:  defaultFetchPRHeadFn,
@@ -187,7 +188,7 @@ type dispatchKong struct {
 	launchRaw    rawLaunchFunc                              `kong:"-"`
 	runtimeStart runtimeStartFunc                           `kong:"-"`
 	codexCheck   func(context.Context, string) error        `kong:"-"`
-	setup        worktreeSetupFunc                          `kong:"-"`
+	startSetup   startSetupFunc                             `kong:"-"`
 	cloudBD      cloudBDFunc                                `kong:"-"`
 	hostedSetup  func(ctx *cli.Context, checkSentinel bool) `kong:"-"`
 	fileRunBead  fileRunBeadFunc                            `kong:"-"`
@@ -203,25 +204,38 @@ type dispatchKong struct {
 	labelAdd         labelAddFunc         `kong:"-"`
 }
 
-// worktreeSetupFunc is the injected dispatch seam for the shared
-// worktree-setup implementation. It returns a populated result only for a
-// configured hook that could not be provisioned.
-type worktreeSetupFunc func(*cli.Context, string) (worktreeSetupResult, error)
+// startSetupFunc is the injected dispatch/resume seam that starts worktree
+// setup for an initiative's checkout without waiting for it.
+type startSetupFunc func(ctx *cli.Context, wtPath, initiativeID string) error
 
-// runWorktreeSetup reuses the standalone verb implementation while keeping
-// arbitrary hook output out of primary dispatch. Dispatch emits only its
-// normalized warning after receiving the structured failure result; in
-// particular, hook stdout/stderr must never leak credentials into --id-only or
-// regular dispatch output.
-func runWorktreeSetup(ctx *cli.Context, wtPath string) (worktreeSetupResult, error) {
-	setupCtx := *ctx
-	setupCtx.Stdout = io.Discard
-	setupCtx.Stderr = io.Discard
-	return (&worktreeSetupKong{
-		git:    gitutil.New(),
-		runner: defaultCmdRunner,
-		WtPath: wtPath,
-	}).run(&setupCtx)
+// setupExecutable locates the ateam binary for startBackgroundSetup; a test
+// replaces it with a fake.
+var setupExecutable = os.Executable
+
+// startBackgroundSetup starts `ateam worktree-setup --initiative <id> <wt>` in
+// its own session and returns without waiting, as uiWatchSpawn does. The child
+// writes its own log and reports a failure to the initiative, so its
+// stdio is /dev/null here and hook output never reaches dispatch output.
+func startBackgroundSetup(ctx *cli.Context, wtPath, initiativeID string) error {
+	exe, err := setupExecutable()
+	if err != nil {
+		return fmt.Errorf("locate executable: %w", err)
+	}
+	null, err := os.OpenFile(os.DevNull, os.O_RDWR, 0)
+	if err != nil {
+		return fmt.Errorf("open %s: %w", os.DevNull, err)
+	}
+	defer null.Close()
+	cmd := exec.Command(exe, "worktree-setup", "--initiative", initiativeID, wtPath)
+	cmd.Env = append(os.Environ(), "AGENT_TEAMS_HOME="+ctx.Home)
+	cmd.Stdin = null
+	cmd.Stdout = null
+	cmd.Stderr = null
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("start worktree setup: %w", err)
+	}
+	return cmd.Process.Release()
 }
 
 // codexDRIPrompt names the installed skill explicitly. Codex exposes plugin
@@ -412,21 +426,6 @@ func (c *dispatchKong) Run(ctx *cli.Context) error {
 		return fmt.Errorf("dispatch: %w", err)
 	}
 
-	// 7. Attempt setup before every later primary lifecycle side effect. A
-	// configured hook failure is reported and durably recorded, but intentionally
-	// does not undo the new worktree or block registration, topic creation, or
-	// launch. Unexpected setup precondition errors remain dispatch errors.
-	var setupWarning string
-	if c.setup != nil {
-		if result, setupErr := c.setup(ctx, wtPath); setupErr != nil {
-			if result.Outcome == "" {
-				return fmt.Errorf("dispatch: worktree setup: %w", setupErr)
-			}
-			setupWarning = result.warningLine()
-			fmt.Fprintf(ctx.Stderr, "dispatch: WARNING: worktree setup failed; lifecycle continues\n%s\n", setupWarning)
-		}
-	}
-
 	// 8. Register the initiative via bd.
 	team := gitutil.Slugify(filepath.Base(repoRoot)) + "-" + resolvedSlug
 	shortTitle := c.initiativeTitle()
@@ -472,9 +471,6 @@ func (c *dispatchKong) Run(ctx *cli.Context) error {
 		return fmt.Errorf("dispatch: %w", err)
 	}
 	body := plan.Description
-	if setupWarning != "" {
-		body += "\n" + setupWarning + "\n"
-	}
 
 	if c.BodyFile != "" {
 		extra, err := os.ReadFile(c.BodyFile)
@@ -546,6 +542,15 @@ func (c *dispatchKong) Run(ctx *cli.Context) error {
 		c.createInitialTopic(ctx, issue)
 	}
 
+	// 8.6. Start worktree setup in the background: after registration (it needs
+	// the initiative id), before launch, and under --no-launch too. A start
+	// failure never blocks the lifecycle.
+	if c.startSetup != nil {
+		if err := c.startSetup(ctx, wtPath, issue.ID); err != nil {
+			fmt.Fprintf(ctx.Stderr, "dispatch: warning: could not start background worktree setup (continuing): %v\n", err)
+		}
+	}
+
 	// 9. Launch background DRI unless --no-launch.
 	if !c.NoLaunch {
 		if runtimeKind == sessionruntime.Codex {
@@ -599,6 +604,7 @@ func (c *dispatchKong) Run(ctx *cli.Context) error {
 	fmt.Fprintf(ctx.Stdout, "slug: %s\n", resolvedSlug)
 	fmt.Fprintf(ctx.Stdout, "base_branch: %s\n", base)
 	fmt.Fprintf(ctx.Stdout, "team: %s\n", team)
+	fmt.Fprintf(ctx.Stdout, "setup: running in background; wait with: ateam worktree-setup %s\n", wtPath)
 	if !c.NoLaunch {
 		fmt.Fprintf(ctx.Stdout, "\nBackground session launched: %s\n", sessionName)
 		if runtimeKind == sessionruntime.Codex {
@@ -698,7 +704,7 @@ type resumeKong struct {
 	// dispatchKong.git's own convention. A test that exercises the
 	// missing-worktree path must set whichever of these its scenario
 	// reaches; one that never does (dir exists) never touches them.
-	setup        worktreeSetupFunc       `kong:"-"`
+	startSetup   startSetupFunc          `kong:"-"`
 	git          resumeWorktreeGit       `kong:"-"`
 	gitPrune     pruneWorktreesFunc      `kong:"-"`
 	fetchPRHead  fetchPRHeadFunc         `kong:"-"`
@@ -1019,8 +1025,10 @@ func (c *resumeKong) recreateWorktree(ctx *cli.Context, f initiative.Fields, dir
 		return cli.Silent(1)
 	}
 
-	if _, err := c.setup(ctx, dir); err != nil {
-		fmt.Fprintf(ctx.Stderr, "ateam resume: warning: worktree setup failed after recreate (continuing): %v\n", err)
+	if c.startSetup != nil {
+		if err := c.startSetup(ctx, dir, c.ID); err != nil {
+			fmt.Fprintf(ctx.Stderr, "ateam resume: warning: could not start background worktree setup (continuing): %v\n", err)
+		}
 	}
 	return nil
 }
@@ -1165,7 +1173,7 @@ Default to ateam learn. Use bd remember only for repo-shared project facts. Neve
 const driGuardrails = "DRI HARD GUARDRAILS (floor — re-invoke the /dri skill to restore full guidance):\n" +
 	"- If the /dri skill is not in your context (after compaction), re-invoke it via the Skill tool BEFORE any orchestration action.\n" +
 	"- You ORCHESTRATE; never implement and never run live verification yourself — delegate to role subagents.\n" +
-	"- This checkout IS your isolation: never EnterWorktree, never dirty it. For every delegated worktree: create it, attempt `ateam worktree-setup <absolute-path>` to completion, report any failure (echo and durable initiative note), record the track, then spawn; setup/report failure is fail-open, so continue and include the warning in the spawn brief. Never use a hand-rolled script.\n" +
+	"- This checkout IS your isolation: never EnterWorktree, never dirty it. For every delegated worktree: create it, attempt `ateam worktree-setup <absolute-path>` to completion, report any failure (echo and durable initiative note), record the track, then spawn; setup/report failure is fail-open, so continue and include the warning in the spawn brief. Never use a hand-rolled script. Before Node tooling in your own checkout, run `ateam worktree-setup` on it.\n" +
 	"- Never merge without explicit human confirmation; leave delivered work OPEN and review-gated.\n" +
 	"- Work beads live in the project repo under the epic; the global workspace (ateam) is initiative tracking only."
 

@@ -133,7 +133,7 @@ Commands:
   setup codex [flags]
     Install and verify Codex-specific agent-teams components.
 
-  worktree-setup [<wtPath>]
+  worktree-setup [<wtPath>] [flags]
     Run repo-specific worktree-setup hook for the given worktree.
 
   mail send <recipient-initiative-id> [flags]
