@@ -300,6 +300,7 @@ func (c *relayKong) Run(ctx *cli.Context) error {
 	}()
 
 	defer c.startDirect(ctx)()
+	defer startStuckDialogWatch(ctx, t)()
 
 	if bridgeOn {
 		bridgeCtx, bridgeCancel := context.WithCancel(context.Background())

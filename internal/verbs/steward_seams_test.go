@@ -284,6 +284,19 @@ func TestStewardHungWakeEnvelope_RoundTrip(t *testing.T) {
 	}
 }
 
+func TestStewardStuckDialogEnvelope(t *testing.T) {
+	text, err := verbs.BuildStewardStuckDialogEnvelope("A session is stuck.\n> approve plan")
+	if err != nil {
+		t.Fatalf("BuildStewardStuckDialogEnvelope: %v", err)
+	}
+	if want := "<<<steward-stuck-dialog>>>\nA session is stuck.\n> approve plan\n>>>"; text != want {
+		t.Errorf("got %q, want %q", text, want)
+	}
+	if _, err := verbs.BuildStewardStuckDialogEnvelope(""); err == nil {
+		t.Errorf("empty body: no error")
+	}
+}
+
 func TestIsStewardHungWake_RejectsStewardReplyEnvelope(t *testing.T) {
 	replyText, err := verbs.BuildStewardReplyEnvelope("agent-teams-e3mq", "Go with design A.")
 	if err != nil {
