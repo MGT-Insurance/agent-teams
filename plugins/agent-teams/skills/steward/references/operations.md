@@ -109,7 +109,7 @@ Moved from SKILL.md §2, unchanged.
 
 Never answer from your own session state or memory — context compacts, and any record of what you sent compacts with it. Run `ateam sent --since <window> --json [--sender <kind>] [--initiative <id>]` and answer from the records.
 
-- `sender`: one of six constants — `notify`, `notify-briefing`, `notify-direct`, `dispatch`, `close`, `relay-hung` — the verb, not a session. `relay-hung` is the hung-tick's automatic alert; its `session_id` may match yours (the relay inherits whoever started it), but `sender` is authoritative, not `session_id`/`steward_cwd`/`pid`.
+- `sender`: one of six constants — `notify`, `notify-briefing`, `notify-direct`, `dispatch`, `close`, `relay-hung` — the verb, not a session. `relay-hung` is the relay's own post, either the hung-tick's automatic alert or a stuck-dialog report; its `session_id` may match yours (the relay inherits whoever started it), but `sender` is authoritative, not `session_id`/`steward_cwd`/`pid`.
 - `UNDECLARED` — a call site didn't identify itself; say so, don't guess.
 - No matching record means the log shows nothing for that window, not "I didn't send it" — absence never proves non-authorship.
 
