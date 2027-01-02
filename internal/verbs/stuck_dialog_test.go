@@ -138,6 +138,18 @@ func TestStuckDialog_ReportedAgainForANewDialog(t *testing.T) {
 	f.sent(0, 3)
 }
 
+func TestStuckDialog_UnreadableNeedsIsNotANewDialog(t *testing.T) {
+	f := newStuckFixture(t)
+	f.after(0)
+	f.after(2 * time.Minute)
+	f.needs = ""
+	f.after(time.Minute)
+	f.needs = stuckNeeds
+	f.after(time.Minute)
+	f.after(2 * time.Minute)
+	f.sent(0, 1)
+}
+
 func TestStuckDialog_OnlyWaitingBackgroundSessions(t *testing.T) {
 	f := newStuckFixture(t)
 	idle, interactive := waitingSession(), waitingSession()
@@ -203,6 +215,7 @@ func TestStuckDialog_ReportText(t *testing.T) {
 	for needs, want := range map[string]string{
 		"":                   "\nWhat it asks is not recorded in the session file.\nRestarting",
 		"answer: which one?": "\n> answer: which one?\nRestarting",
+		"a\nb\r\nc\rd":       "\n> a\n> b\n> c\n> d\nRestarting",
 		"approve Bash: ech…": "\n> approve Bash: ech…\n(Claude Code cut this text at 800 characters.)\nRestarting",
 	} {
 		f := newStuckFixture(t)

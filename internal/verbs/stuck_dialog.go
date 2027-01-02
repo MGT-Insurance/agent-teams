@@ -101,23 +101,10 @@ func (w *stuckDialogWatch) save() error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Dir(w.path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(w.path), 0o755); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, "stuck-dialogs-*.json")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name()) // fails harmlessly once renamed
-	_, err = tmp.Write(data)
-	if closeErr := tmp.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), w.path)
+	return writeFileAtomic(w.path, data)
 }
 
 func (w *stuckDialogWatch) pass(ctx *cli.Context) {
@@ -137,7 +124,8 @@ func (w *stuckDialogWatch) pass(ctx *cli.Context) {
 		waiting[s.SessionID] = true
 		needs := w.needs(s.ID)
 		d, ok := w.seen[s.SessionID]
-		if !ok || d.Needs != needs {
+		// An unreadable or empty needs does not make it a new dialog.
+		if !ok || (needs != "" && d.Needs != needs) {
 			d = stuckDialog{Needs: needs, Since: w.now()}
 			changed = true
 		}
@@ -211,7 +199,9 @@ func stuckDialogText(ctx *cli.Context, s agentSession, d stuckDialog, now time.T
 	if d.Needs == "" {
 		lines = append(lines, "What it asks is not recorded in the session file.")
 	} else {
-		lines = append(lines, "It asks:", "> "+d.Needs)
+		// Every line is quoted, so none can read as part of the report.
+		quoted := strings.NewReplacer("\r\n", "\n> ", "\r", "\n> ", "\n", "\n> ").Replace(d.Needs)
+		lines = append(lines, "It asks:", "> "+quoted)
 		if strings.HasSuffix(d.Needs, "…") {
 			lines = append(lines, "(Claude Code cut this text at 800 characters.)")
 		}
