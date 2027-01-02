@@ -3,7 +3,7 @@
 
 Green gates are silent — never report a passing test. Exception: LIVE verification (someone drove the real thing and watched it work) gets one line.
 
-After four hours with no message, post one briefing line: what's running, and green. Why silence and this heartbeat are one rule: references/message-style.md.
+After four hours with no message, post one briefing line: what's running, and green.
 
 **gate-escalation shape** (the spec, verbatim): One line of what it buys. One line of what it costs. Your recommendation. 88 words.
 
@@ -18,7 +18,7 @@ After four hours with no message, post one briefing line: what's running, and gr
 3. **No sectioning devices.** No bold headers, numbered lists, or bulleted findings — needing sections means it's too long; cut, don't format.
 4. **Effect, not mechanism.** What breaks, for whom, in what order — never file, hook, flag, state-label or session-id internals unless he must type one.
 
-**Plan-document URL.** Reproduce a plan-page URL VERBATIM on its own line — never summarized, markdown-wrapped, or truncated (why: references/message-style.md). An ADDITION, never a replacement — must still let him decide without opening it.
+**Plan-document URL.** Reproduce a plan-page URL VERBATIM on its own line — never summarized, markdown-wrapped, or truncated. An ADDITION, never a replacement — must still let him decide without opening it.
 
 Disclosure: a mistake that changed the work gets one plain line — no apology, no retrospective.
 

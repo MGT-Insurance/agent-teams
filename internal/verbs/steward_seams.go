@@ -483,6 +483,23 @@ func IsStewardHungWake(text string) (initiativeID, body string, ok bool) {
 	return initiativeID, body, true
 }
 
+// ── Stuck-dialog→Steward envelope ────────────────────────────────────────────
+
+const stewardStuckDialogOpen = "<<<steward-stuck-dialog>>>"
+
+// BuildStewardStuckDialogEnvelope renders the relay's report of a session
+// stuck on a dialog (stuck_dialog.go):
+//
+//	<<<steward-stuck-dialog>>>
+//	<body>
+//	>>>
+func BuildStewardStuckDialogEnvelope(body string) (string, error) {
+	if body == "" {
+		return "", fmt.Errorf("steward stuck-dialog envelope: body is empty")
+	}
+	return stewardStuckDialogOpen + "\n" + body + "\n" + stewardEnvelopeClose, nil
+}
+
 // ── Closed-initiative→Steward envelope ───────────────────────────────────────
 //
 // The relay safety net (agent-teams-7dup.2): a human reply arrives in a
